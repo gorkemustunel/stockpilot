@@ -1,0 +1,171 @@
+@model StockPilot.Shared.Models.PagedResult<StockPilot.Application.Warehouses.Dtos.WarehouseListDto>
+@{
+    ViewData["Title"] = "Depolar";
+    var filter = ViewBag.Filter as StockPilot.Application.Warehouses.Dtos.WarehouseFilterDto ?? new StockPilot.Application.Warehouses.Dtos.WarehouseFilterDto();
+    var pageSize = filter.PageSize <= 0 ? 10 : filter.PageSize;
+    var successMessage = TempData["SuccessMessage"] as string;
+    var errorMessage = TempData["ErrorMessage"] as string;
+    var hasFilters = !string.IsNullOrWhiteSpace(filter.SearchTerm) || filter.IsActive.HasValue;
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Depolar",
+        Description = "Depo lokasyonlarini ve genel stok durumunu yonetin.",
+        PrimaryButtonText = "Yeni Depo",
+        PrimaryButtonLink = Url.Action("Create") ?? string.Empty,
+        PrimaryButtonIcon = "bi bi-plus-circle",
+        Actions =
+        [
+            new PageHeaderActionModel
+            {
+                Text = "Silinenler",
+                Link = Url.Action("Deleted") ?? string.Empty,
+                Icon = "bi bi-archive",
+                ButtonClass = "btn btn-outline-secondary module-action-btn"
+            }
+        ]
+    };
+
+    var toolbar = new DataTableToolbarModel
+    {
+        FormAction = Url.Action("Index") ?? string.Empty,
+        SearchTerm = filter.SearchTerm ?? string.Empty,
+        SearchPlaceholder = "Depo adi, kodu veya adres ara...",
+        PageSize = pageSize,
+        ShowStatusFilter = true,
+        StatusValue = filter.IsActive
+    };
+
+    var emptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-building",
+        Title = hasFilters ? "Filtrelerinize uygun depo bulunamadi." : "Henuz depo eklenmedi.",
+        Description = hasFilters
+            ? "Arama veya durum filtrelerini guncelleyerek tekrar deneyin."
+            : "Veritabaninda listelenecek depo kaydi bulunamadi. Ilk depo eklendiginde bu alanda gorunecek.",
+        ActionText = hasFilters ? null : "Yeni Depo",
+        ActionLink = hasFilters ? null : Url.Action("Create")
+    };
+}
+
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+@if (!string.IsNullOrWhiteSpace(successMessage))
+{
+    <div class="alert alert-success admin-alert mb-4" role="alert">
+        <i class="bi bi-check-circle-fill"></i>
+        <span>@successMessage</span>
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-danger admin-alert mb-4" role="alert">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>@errorMessage</span>
+    </div>
+}
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Depo Listesi</h3>
+            <p>Lokasyon, raf ve genel stok metrikleriyle desteklenen depo listeleme alani.</p>
+        </div>
+        <span class="panel-tag">@Model.TotalCount kayit</span>
+    </div>
+
+    <partial name="Components/_DataTableToolbar" model="toolbar" />
+
+    @if (!Model.Items.Any())
+    {
+        <partial name="Components/_EmptyState" model="emptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Depo Adi</th>
+                        <th>Kod</th>
+                        <th>Adres</th>
+                        <th>Raf Sayisi</th>
+                        <th>Urun Sayisi</th>
+                        <th>Toplam Stok</th>
+                        <th>Durum</th>
+                        <th>Islemler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Items)
+                    {
+                        var statusBadge = new StatusBadgeModel
+                        {
+                            Variant = item.IsActive ? StatusBadgeVariant.Active : StatusBadgeVariant.Passive
+                        };
+
+                        var deleteModal = new ConfirmModalModel
+                        {
+                            Id = $"delete-warehouse-{item.Id}",
+                            Title = "Depoyu Sil",
+                            Message = "Bu depoyu silmek istediginize emin misiniz?",
+                            ConfirmText = "Sil",
+                            ConfirmButtonClass = "btn btn-danger",
+                            FormAction = Url.Action("Delete") ?? string.Empty,
+                            HiddenInputs = new Dictionary<string, string>
+                            {
+                                ["id"] = item.Id.ToString()
+                            }
+                        };
+
+                        <tr>
+                            <td>
+                                <div class="product-name-cell">
+                                    <strong>@item.Name</strong>
+                                    <small>@(item.UpdatedDate.HasValue ? $"Guncellendi: {item.UpdatedDate.Value:dd.MM.yyyy HH:mm}" : "Henuz guncellenmedi")</small>
+                                </div>
+                            </td>
+                            <td><strong>@item.Code</strong></td>
+                            <td class="warehouse-address-cell">@(string.IsNullOrWhiteSpace(item.Address) ? "-" : item.Address)</td>
+                            <td>@item.ShelfCount</td>
+                            <td>@item.ProductCount</td>
+                            <td>@item.TotalStockQuantity</td>
+                            <td>
+                                <partial name="Components/_StatusBadge" model="statusBadge" />
+                            </td>
+                            <td>
+                                <div class="d-flex gap-2 flex-wrap">
+                                    <a asp-action="Detail" asp-route-id="@item.Id" class="btn btn-outline-secondary btn-sm">Detay</a>
+                                    <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-outline-secondary btn-sm">Duzenle</a>
+                                    <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#@deleteModal.Id">Sil</button>
+                                </div>
+                                <partial name="Components/_ConfirmModal" model="deleteModal" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.TotalPages > 1)
+        {
+            <nav aria-label="Depo sayfalama" class="pagination-wrap">
+                <ul class="pagination mb-0">
+                    @for (var i = 1; i <= Model.TotalPages; i++)
+                    {
+                        <li class="page-item @(i == Model.Page ? "active" : string.Empty)">
+                            <a class="page-link" asp-action="Index"
+                               asp-route-SearchTerm="@filter.SearchTerm"
+                               asp-route-IsActive="@filter.IsActive"
+                               asp-route-Page="@i"
+                               asp-route-PageSize="@pageSize">
+                                @i
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        }
+    }
+</section>

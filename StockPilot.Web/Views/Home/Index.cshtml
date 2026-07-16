@@ -1,0 +1,673 @@
+@model StockPilot.Web.Models.Dashboard.DashboardPageViewModel
+@using System.Globalization
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Dashboard";
+
+    var summary = Model.Summary;
+    var trCulture = CultureInfo.GetCultureInfo("tr-TR");
+    var pageHeader = new PageHeaderModel
+    {
+        Title = summary.Title,
+        Description = summary.Description
+    };
+
+    var roleBadge = new StatusBadgeModel
+    {
+        Text = summary.RoleName,
+        Variant = StatusBadgeVariant.Active,
+        AdditionalClass = "dashboard-role-badge"
+    };
+
+    var kpiCards = summary.Kpis.Select(kpi => new StatCardModel
+    {
+        Icon = kpi.Icon,
+        Title = kpi.Title,
+        Value = kpi.Value,
+        Description = kpi.Description,
+        Color = ResolveKpiColor(kpi.Key)
+    }).ToList();
+
+    var notificationCards = summary.NotificationStats is null
+        ? new List<StatCardModel>()
+        : new List<StatCardModel>
+        {
+            new StatCardModel
+            {
+                Icon = "bi bi-bell",
+                Title = "Okunmamis Bildirim",
+                Value = summary.NotificationStats.UnreadCount.ToString("N0", trCulture),
+                Description = "Bekleyen bildirim sayisi",
+                Color = "warning"
+            },
+            new StatCardModel
+            {
+                Icon = "bi bi-calendar-day",
+                Title = "Bugunku Bildirim",
+                Value = summary.NotificationStats.TodayCount.ToString("N0", trCulture),
+                Description = "Bugun olusan bildirimler",
+                Color = "info"
+            },
+            new StatCardModel
+            {
+                Icon = "bi bi-exclamation-triangle",
+                Title = "Kritik Bildirim",
+                Value = summary.NotificationStats.CriticalCount.ToString("N0", trCulture),
+                Description = "Kritik oncelikli bildirimler",
+                Color = "danger"
+            },
+            new StatCardModel
+            {
+                Icon = "bi bi-ui-checks-grid",
+                Title = "Workflow Bildirim",
+                Value = summary.NotificationStats.WorkflowCount.ToString("N0", trCulture),
+                Description = "Is akisi kaynakli bildirimler",
+                Color = "primary"
+            }
+        };
+
+    var orderTrendJson = JsonSerializer.Serialize(
+        summary.OrderTrend.Select(x => new
+        {
+            label = x.Date.ToLocalTime().ToString("dd MMM", trCulture),
+            orderCount = x.OrderCount,
+            totalAmount = x.TotalAmount
+        }));
+
+    var stockTrendJson = JsonSerializer.Serialize(
+        summary.StockMovementTrend.Select(x => new
+        {
+            label = x.Date.ToLocalTime().ToString("dd MMM", trCulture),
+            inQuantity = x.InQuantity,
+            outQuantity = x.OutQuantity
+        }));
+
+    var ordersEmpty = new EmptyStateModel
+    {
+        Icon = "bi bi-bag-check",
+        Title = "Gosterilecek siparis bulunmuyor.",
+        Description = "Yeni siparisler olustukca bu alanda son kayitlar listelenecek."
+    };
+
+    var movementEmpty = new EmptyStateModel
+    {
+        Icon = "bi bi-arrow-left-right",
+        Title = "Gosterilecek stok hareketi bulunmuyor.",
+        Description = "Stok operasyonlari basladiginda son hareketler burada gorunecek."
+    };
+
+    var criticalEmpty = new EmptyStateModel
+    {
+        Icon = "bi bi-shield-check",
+        Title = "Kritik stok kaydi bulunmuyor.",
+        Description = "Esik altina dusen stok kayitlari burada oncelikli olarak listelenecek."
+    };
+}
+
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+<div class="dashboard-page">
+<section class="dashboard-hero panel-card dashboard-hero-card mb-4">
+    <div>
+        <span class="section-kicker">StockPilot ERP</span>
+        <h3 class="dashboard-hero-title">@summary.FullName</h3>
+        <p class="dashboard-hero-text">@summary.Description</p>
+    </div>
+    <div class="dashboard-hero-meta">
+        <partial name="Components/_StatusBadge" model="roleBadge" />
+        <div class="dashboard-hero-refresh">
+            <strong>Son yenilenme</strong>
+            <span>@Model.RefreshedAt.ToString("dd.MM.yyyy HH:mm", trCulture)</span>
+        </div>
+    </div>
+</section>
+
+<section class="row g-4 mb-1 dashboard-kpi-row">
+    @foreach (var card in notificationCards)
+    {
+        <div class="col-12 col-md-6 col-xxl-3 d-flex">
+            <partial name="Components/_StatCard" model="card" />
+        </div>
+    }
+</section>
+
+<section class="row g-4 mb-1 dashboard-kpi-row">
+    @foreach (var card in kpiCards)
+    {
+        <div class="col-12 col-md-6 col-xxl-3 d-flex">
+            <partial name="Components/_StatCard" model="card" />
+        </div>
+    }
+</section>
+
+<section class="row g-4 mt-1 dashboard-visual-grid">
+    <div class="col-12 @(Model.CanSeeStockTrend ? "col-xl-6" : "col-xl-12")">
+        <div class="panel-card dashboard-visual-card dashboard-chart-card">
+            <div class="panel-header">
+                <div>
+                    <h3>Son 14 Gun Siparis Trendi</h3>
+                    <p>Gunluk siparis sayisi ve toplam tutar ozetlenir.</p>
+                </div>
+                <span class="panel-tag">Siparis</span>
+            </div>
+            <div class="dashboard-chart-wrap">
+                <canvas id="orderTrendChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    @if (Model.CanSeeStockTrend)
+    {
+        <div class="col-12 col-xl-6">
+            <div class="panel-card dashboard-visual-card dashboard-chart-card">
+                <div class="panel-header">
+                    <div>
+                        <h3>Son 14 Gun Stok Hareketleri</h3>
+                        <p>Gunluk giris ve cikis miktarlari izlenir.</p>
+                    </div>
+                    <span class="panel-tag">Stok</span>
+                </div>
+                <div class="dashboard-chart-wrap">
+                    <canvas id="stockTrendChart"></canvas>
+                </div>
+            </div>
+        </div>
+    }
+</section>
+
+    <section class="row g-4 mt-1 dashboard-summary-grid">
+    @if (Model.CanSeeOrders)
+    {
+        <div class="col-12 @(Model.CanSeeStockMovements ? "col-xl-7" : "col-xl-12")">
+            <div class="panel-card dashboard-section-card">
+                <div class="panel-header">
+                    <div>
+                        <h3>Son Siparisler</h3>
+                        <p>Role uygun son siparis operasyon ozeti.</p>
+                    </div>
+                    <span class="panel-tag">@summary.RecentOrders.Count kayit</span>
+                </div>
+
+                @if (!summary.RecentOrders.Any())
+                {
+                    <partial name="Components/_EmptyState" model="ordersEmpty" />
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table admin-table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Siparis No</th>
+                                    <th>Musteri</th>
+                                    <th>Durum</th>
+                                    <th>Tutar</th>
+                                    <th>Tarih</th>
+                                    @if (Model.CanSeeOrderLinks)
+                                    {
+                                        <th>Detay</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var order in summary.RecentOrders)
+                                {
+                                    var orderBadge = new StatusBadgeModel
+                                    {
+                                        Text = order.Status,
+                                        Variant = ResolveOrderStatusVariant(order.Status)
+                                    };
+
+                                    <tr>
+                                        <td><strong>@order.OrderNumber</strong></td>
+                                        <td>@order.CustomerName</td>
+                                        <td><partial name="Components/_StatusBadge" model="orderBadge" /></td>
+                                        <td>@order.TotalAmount.ToString("N2", trCulture) TL</td>
+                                        <td>@order.OrderDate.ToLocalTime().ToString("dd.MM.yyyy HH:mm", trCulture)</td>
+                                        @if (Model.CanSeeOrderLinks)
+                                        {
+                                            <td>
+                                                <a asp-controller="Orders" asp-action="Detail" asp-route-id="@order.Id" class="btn btn-outline-secondary btn-sm">Detay</a>
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    @if (Model.CanSeeStockMovements)
+    {
+        <div class="col-12 @(Model.CanSeeOrders ? "col-xl-5" : "col-xl-12")">
+            <div class="panel-card dashboard-section-card">
+                <div class="panel-header">
+                    <div>
+                        <h3>Son Stok Hareketleri</h3>
+                        <p>Depo operasyonlarindaki son hareket kayitlari.</p>
+                    </div>
+                    <span class="panel-tag">@summary.RecentStockMovements.Count kayit</span>
+                </div>
+
+                @if (!summary.RecentStockMovements.Any())
+                {
+                    <partial name="Components/_EmptyState" model="movementEmpty" />
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table admin-table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>SKU</th>
+                                    <th>Urun</th>
+                                    <th>Depo</th>
+                                    <th>Tur</th>
+                                    <th>Etki</th>
+                                    <th>Tarih</th>
+                                    <th>Detay</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var movement in summary.RecentStockMovements)
+                                {
+                                    var movementBadge = new StatusBadgeModel
+                                    {
+                                        Text = movement.MovementType,
+                                        Variant = ResolveMovementVariant(movement.MovementType)
+                                    };
+
+                                    <tr>
+                                        <td><strong>@movement.SKU</strong></td>
+                                        <td>@movement.ProductName</td>
+                                        <td>@movement.WarehouseName</td>
+                                        <td><partial name="Components/_StatusBadge" model="movementBadge" /></td>
+                                        <td>
+                                            @if (movement.SignedQuantity.HasValue)
+                                            {
+                                                <span class="@(movement.SignedQuantity.Value >= 0 ? "text-success fw-semibold" : "text-danger fw-semibold")">
+                                                    @(movement.SignedQuantity.Value >= 0 ? "+" : string.Empty)@movement.SignedQuantity.Value
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">Duzeltme</span>
+                                            }
+                                        </td>
+                                        <td>@movement.MovementDate.ToLocalTime().ToString("dd.MM.yyyy HH:mm", trCulture)</td>
+                                        <td>
+                                            <a asp-controller="StockMovements" asp-action="Detail" asp-route-id="@movement.Id" class="btn btn-outline-secondary btn-sm">Detay</a>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</section>
+
+@if (Model.CanSeeCriticalStocks)
+{
+    <section class="row g-4 mt-1">
+        <div class="col-12">
+            <div class="panel-card">
+                <div class="panel-header">
+                    <div>
+                        <h3>Kritik Stoklar</h3>
+                        <p>Esik altina dusen stok kayitlari oncelik sirasiyla listelenir.</p>
+                    </div>
+                    <span class="panel-tag">@summary.CriticalStocks.Count kayit</span>
+                </div>
+
+                @if (!summary.CriticalStocks.Any())
+                {
+                    <partial name="Components/_EmptyState" model="criticalEmpty" />
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table admin-table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>SKU</th>
+                                    <th>Urun</th>
+                                    <th>Depo</th>
+                                    <th>Miktar</th>
+                                    <th>Kritik Seviye</th>
+                                    <th>Durum</th>
+                                    @if (Model.CanSeeStockLinks)
+                                    {
+                                        <th>Detay</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var stock in summary.CriticalStocks)
+                                {
+                                    var stockBadge = new StatusBadgeModel
+                                    {
+                                        Text = stock.Difference < 0 ? "Kritik" : "Esik",
+                                        Variant = StatusBadgeVariant.Passive
+                                    };
+
+                                    <tr>
+                                        <td><strong>@stock.SKU</strong></td>
+                                        <td>@stock.ProductName</td>
+                                        <td>@stock.WarehouseName</td>
+                                        <td>@stock.Quantity</td>
+                                        <td>@stock.CriticalStockLevel</td>
+                                        <td><partial name="Components/_StatusBadge" model="stockBadge" /></td>
+                                        @if (Model.CanSeeStockLinks)
+                                        {
+                                            <td>
+                                                <a asp-controller="Stocks" asp-action="Detail" asp-route-id="@stock.StockId" class="btn btn-outline-secondary btn-sm">Detay</a>
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+@if (Model.CanSeeWorkflowCenter && summary.WorkflowOverview is not null)
+{
+    var workflowCards = new[]
+    {
+        new StatCardModel
+        {
+            Icon = "bi bi-hourglass-split",
+            Title = "Bekleyen Onaylar",
+            Value = summary.WorkflowOverview.PendingApprovalCount.ToString("N0", trCulture),
+            Description = "Workflow motorunda bekleyen tum onaylar.",
+            Color = "warning"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-calendar-check",
+            Title = "Bugunku Onaylar",
+            Value = summary.WorkflowOverview.TodayApprovalCount.ToString("N0", trCulture),
+            Description = "Bugun verilen approve/reject/revision kararlari.",
+            Color = "info"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-x-octagon",
+            Title = "Reddedilenler",
+            Value = summary.WorkflowOverview.RejectedCount.ToString("N0", trCulture),
+            Description = "Reddedilmis workflow instance sayisi.",
+            Color = "danger"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-person-check",
+            Title = "Benim Bekleyenler",
+            Value = summary.WorkflowOverview.MyPendingCount.ToString("N0", trCulture),
+            Description = "Rolunuze atanmis bekleyen onaylar.",
+            Color = "success"
+        }
+    };
+
+    <section class="row g-4 mt-1 dashboard-kpi-row">
+        @foreach (var card in workflowCards)
+        {
+            <div class="col-12 col-md-6 col-xxl-3 d-flex">
+                <partial name="Components/_StatCard" model="card" />
+            </div>
+        }
+    </section>
+
+    <section class="panel-card dashboard-section-card module-panel mt-4">
+        <div class="panel-header">
+            <div>
+                <h3>Workflow Onay Merkezi</h3>
+                <p>Purchase, return ve stok duzeltme akislarinda bekleyen kararlarinizi takip edin.</p>
+            </div>
+            <a asp-controller="MyApprovals" asp-action="Index" class="btn btn-outline-dark btn-sm">Onaylari Ac</a>
+        </div>
+    </section>
+}
+
+@if (Model.CanSeeAuditCenter && summary.AuditOverview is not null)
+{
+    var auditCards = new[]
+    {
+        new StatCardModel
+        {
+            Icon = "bi bi-activity",
+            Title = "Bugunku Islem Sayisi",
+            Value = summary.AuditOverview.TodayOperationCount.ToString("N0", trCulture),
+            Description = "Bugun kaydedilen kritik audit islemleri.",
+            Color = "primary"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-clock-history",
+            Title = "Son 24 Saat",
+            Value = summary.AuditOverview.Last24HourOperationCount.ToString("N0", trCulture),
+            Description = "Son 24 saatte olusan audit kayitlari.",
+            Color = "info"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-person-badge",
+            Title = "En Aktif Kullanici",
+            Value = summary.AuditOverview.MostActiveUser,
+            Description = "Son 24 saatte en fazla hareket ureten kullanici.",
+            Color = "success"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-diagram-3",
+            Title = "En Cok Degistirilen Modul",
+            Value = summary.AuditOverview.MostChangedModule,
+            Description = "Son 24 saatte en fazla degisiklik kaydi olan modul.",
+            Color = "warning"
+        }
+    };
+
+    var activityEmpty = new EmptyStateModel
+    {
+        Icon = "bi bi-shield-check",
+        Title = "Gosterilecek aktivite bulunmuyor.",
+        Description = "Kritik islemler olustukca son aktiviteler burada listelenecek."
+    };
+
+    <section class="row g-4 mt-1 dashboard-kpi-row">
+        @foreach (var card in auditCards)
+        {
+            <div class="col-12 col-md-6 col-xxl-3 d-flex">
+                <partial name="Components/_StatCard" model="card" />
+            </div>
+        }
+    </section>
+
+    <section class="panel-card dashboard-section-card module-panel mt-4">
+        <div class="panel-header">
+            <div>
+                <h3>Son Aktiviteler</h3>
+                <p>ERP genelindeki kritik degisikliklerin audit akis ozetidir.</p>
+            </div>
+            <a asp-controller="Audit" asp-action="Index" class="btn btn-outline-dark btn-sm">Tumunu Ac</a>
+        </div>
+
+        @if (!summary.RecentActivities.Any())
+        {
+            <partial name="Components/_EmptyState" model="activityEmpty" />
+        }
+        else
+        {
+            <div class="activity-feed">
+                @foreach (var activity in summary.RecentActivities)
+                {
+                    <article class="activity-item">
+                        <div class="activity-icon">
+                            <i class="@activity.Icon"></i>
+                        </div>
+                        <div class="activity-body">
+                            <div class="activity-meta">
+                                <strong>@activity.UserName</strong>
+                                <span>@activity.Role</span>
+                                <time>@activity.TimestampUtc.ToLocalTime().ToString("HH:mm")</time>
+                            </div>
+                            <h4>@activity.Title</h4>
+                            <p>@activity.Description</p>
+                        </div>
+                        <div class="activity-actions">
+                            <a asp-controller="Audit" asp-action="Detail" asp-route-id="@activity.Id" class="btn btn-outline-secondary btn-sm">Audit</a>
+                            @if (!string.IsNullOrWhiteSpace(activity.DetailUrl))
+                            {
+                                <a href="@activity.DetailUrl" class="btn btn-outline-dark btn-sm">Kayit</a>
+                            }
+                        </div>
+                    </article>
+                }
+            </div>
+        }
+    </section>
+}
+</div>
+
+@functions {
+    private static string ResolveKpiColor(string key)
+    {
+        return key switch
+        {
+            "critical-count" or "today-stock-out" or "cancelled-revenue" => "warning",
+            "monthly-revenue" or "today-revenue" or "delivered-revenue" => "success",
+            "pending-returns" or "returned-quantity" => "info",
+            _ => "primary"
+        };
+    }
+
+    private static StatusBadgeVariant ResolveOrderStatusVariant(string status)
+    {
+        return status switch
+        {
+            "Taslak" or "Hazirlaniyor" or "Paketlendi" => StatusBadgeVariant.Passive,
+            "Iptal Edildi" or "Iade Edildi" => StatusBadgeVariant.Deleted,
+            _ => StatusBadgeVariant.Active
+        };
+    }
+
+    private static StatusBadgeVariant ResolveMovementVariant(string movementType)
+    {
+        return movementType switch
+        {
+            "Stok Girisi" or "Iade Girisi" => StatusBadgeVariant.Active,
+            "Stok Cikisi" or "Hasar Cikisi" => StatusBadgeVariant.Passive,
+            _ => StatusBadgeVariant.Deleted
+        };
+    }
+}
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script>
+        (() => {
+            const orderTrend = @Html.Raw(orderTrendJson);
+            const stockTrend = @Html.Raw(stockTrendJson);
+
+            const commonOptions = {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        labels: {
+                            color: "#475569",
+                            usePointStyle: true,
+                            boxWidth: 8
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: { color: "#64748b" },
+                        grid: { color: "rgba(219, 227, 239, 0.35)" }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        ticks: { color: "#64748b" },
+                        grid: { color: "rgba(219, 227, 239, 0.35)" }
+                    }
+                }
+            };
+
+            const orderCanvas = document.getElementById("orderTrendChart");
+            if (orderCanvas) {
+                new Chart(orderCanvas, {
+                    type: "line",
+                    data: {
+                        labels: orderTrend.map(x => x.label),
+                        datasets: [
+                            {
+                                label: "Siparis Sayisi",
+                                data: orderTrend.map(x => x.orderCount),
+                                borderColor: "#1d4ed8",
+                                backgroundColor: "rgba(29, 78, 216, 0.12)",
+                                tension: 0.35,
+                                fill: true
+                            },
+                            {
+                                label: "Toplam Tutar",
+                                data: orderTrend.map(x => x.totalAmount),
+                                borderColor: "#0f766e",
+                                backgroundColor: "rgba(15, 118, 110, 0.10)",
+                                tension: 0.35,
+                                fill: false,
+                                yAxisID: "y1"
+                            }
+                        ]
+                    },
+                    options: {
+                        ...commonOptions,
+                        scales: {
+                            ...commonOptions.scales,
+                            y1: {
+                                beginAtZero: true,
+                                position: "right",
+                                ticks: { color: "#64748b" },
+                                grid: { display: false }
+                            }
+                        }
+                    }
+                });
+            }
+
+            const stockCanvas = document.getElementById("stockTrendChart");
+            if (stockCanvas) {
+                new Chart(stockCanvas, {
+                    type: "bar",
+                    data: {
+                        labels: stockTrend.map(x => x.label),
+                        datasets: [
+                            {
+                                label: "Giris",
+                                data: stockTrend.map(x => x.inQuantity),
+                                backgroundColor: "rgba(15, 118, 110, 0.75)",
+                                borderRadius: 10
+                            },
+                            {
+                                label: "Cikis",
+                                data: stockTrend.map(x => x.outQuantity),
+                                backgroundColor: "rgba(194, 65, 12, 0.75)",
+                                borderRadius: 10
+                            }
+                        ]
+                    },
+                    options: commonOptions
+                });
+            }
+        })();
+    </script>
+}

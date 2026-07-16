@@ -1,0 +1,38 @@
+<div class="modal fade command-palette-modal" id="commandPaletteModal" tabindex="-1" aria-labelledby="commandPaletteTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl command-palette-dialog">
+        <div class="modal-content command-palette-content" role="dialog" aria-modal="true" aria-labelledby="commandPaletteTitle">
+            <div class="command-palette-header">
+                <div class="command-palette-search">
+                    <i class="bi bi-search"></i>
+                    <input id="commandPaletteInput"
+                           class="command-palette-input"
+                           type="search"
+                           autocomplete="off"
+                           spellcheck="false"
+                           aria-label="Global arama"
+                           placeholder="Urun, siparis, iade, stok veya referans no ara" />
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary command-palette-close" data-bs-dismiss="modal" aria-label="Kapat">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="command-palette-body">
+                <div id="commandPaletteLoading" class="command-palette-loading d-none" aria-hidden="true">
+                    <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+                    <span>Araniyor...</span>
+                </div>
+
+                <div id="commandPaletteStatus" class="command-palette-status" aria-live="polite"></div>
+
+                <div id="commandPaletteResults" class="command-palette-results" role="listbox" aria-label="Global arama sonuclari"></div>
+            </div>
+
+            <div class="command-palette-footer">
+                <span><kbd>↑</kbd><kbd>↓</kbd> gezin</span>
+                <span><kbd>Enter</kbd> ac</span>
+                <span><kbd>Esc</kbd> kapat</span>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,109 @@
+@model StockPilot.Application.Audits.Dtos.AuditLogDetailDto
+@{
+    ViewData["Title"] = "Audit Detay";
+
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Audit", Controller = "Audit", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Detay", IsActive = true }
+        ]
+    };
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = $"{Model.EntityName} / {Model.Action}",
+        Description = Model.Summary
+    };
+
+    var statusBadge = new StatusBadgeModel
+    {
+        Text = Model.Success ? "Basarili" : "Basarisiz",
+        Variant = Model.Success ? StatusBadgeVariant.Active : StatusBadgeVariant.Deleted
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+
+<section class="category-detail-shell">
+    <partial name="Components/_PageHeader" model="pageHeader" />
+    <div class="category-detail-state">
+        <partial name="Components/_StatusBadge" model="statusBadge" />
+    </div>
+</section>
+
+<section class="row g-4 mb-4">
+    <div class="col-md-3">
+        <partial name="Components/_StatCard" model='new StatCardModel { Icon = "bi bi-box", Title = "Entity", Value = Model.EntityName, Description = $"ID: {Model.EntityId?.ToString() ?? "-"}", Color = "primary" }' />
+    </div>
+    <div class="col-md-3">
+        <partial name="Components/_StatCard" model='new StatCardModel { Icon = "bi bi-person-badge", Title = "Kullanici", Value = Model.UserName, Description = Model.Role, Color = "info" }' />
+    </div>
+    <div class="col-md-3">
+        <partial name="Components/_StatCard" model='new StatCardModel { Icon = "bi bi-clock-history", Title = "Zaman", Value = Model.TimestampUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm"), Description = "UTC audit zamani", Color = "success" }' />
+    </div>
+    <div class="col-md-3">
+        <partial name="Components/_StatCard" model='new StatCardModel { Icon = "bi bi-diagram-3", Title = "Correlation", Value = string.IsNullOrWhiteSpace(Model.CorrelationId) ? "-" : Model.CorrelationId, Description = "Istek izleme anahtari", Color = "warning" }' />
+    </div>
+</section>
+
+<section class="panel-card module-panel mb-4">
+    <div class="warehouse-summary-grid">
+        <div>
+            <span class="section-kicker">IP Address</span>
+            <strong>@(string.IsNullOrWhiteSpace(Model.IpAddress) ? "-" : Model.IpAddress)</strong>
+        </div>
+        <div class="product-detail-full">
+            <span class="section-kicker">User Agent</span>
+            <strong>@(string.IsNullOrWhiteSpace(Model.UserAgent) ? "-" : Model.UserAgent)</strong>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(Model.DetailUrl))
+        {
+            <div>
+                <span class="section-kicker">Ilgili Kayit</span>
+                <strong><a href="@Model.DetailUrl">Kayit detayina git</a></strong>
+            </div>
+        }
+    </div>
+</section>
+
+<section class="accordion" id="auditJsonAccordion">
+    <div class="accordion-item">
+        <h2 class="accordion-header" id="oldValuesHeading">
+            <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#oldValuesPanel" aria-expanded="true" aria-controls="oldValuesPanel">
+                Old Values
+            </button>
+        </h2>
+        <div id="oldValuesPanel" class="accordion-collapse collapse show" aria-labelledby="oldValuesHeading" data-bs-parent="#auditJsonAccordion">
+            <div class="accordion-body">
+                <pre class="json-viewer">@(!string.IsNullOrWhiteSpace(Model.OldValuesJson) ? Model.OldValuesJson : "{}")</pre>
+            </div>
+        </div>
+    </div>
+    <div class="accordion-item">
+        <h2 class="accordion-header" id="newValuesHeading">
+            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#newValuesPanel" aria-expanded="false" aria-controls="newValuesPanel">
+                New Values
+            </button>
+        </h2>
+        <div id="newValuesPanel" class="accordion-collapse collapse" aria-labelledby="newValuesHeading" data-bs-parent="#auditJsonAccordion">
+            <div class="accordion-body">
+                <pre class="json-viewer">@(!string.IsNullOrWhiteSpace(Model.NewValuesJson) ? Model.NewValuesJson : "{}")</pre>
+            </div>
+        </div>
+    </div>
+    <div class="accordion-item">
+        <h2 class="accordion-header" id="additionalHeading">
+            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#additionalPanel" aria-expanded="false" aria-controls="additionalPanel">
+                Additional Data
+            </button>
+        </h2>
+        <div id="additionalPanel" class="accordion-collapse collapse" aria-labelledby="additionalHeading" data-bs-parent="#auditJsonAccordion">
+            <div class="accordion-body">
+                <pre class="json-viewer">@(!string.IsNullOrWhiteSpace(Model.AdditionalDataJson) ? Model.AdditionalDataJson : "{}")</pre>
+            </div>
+        </div>
+    </div>
+</section>

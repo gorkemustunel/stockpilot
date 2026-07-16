@@ -1,0 +1,143 @@
+@model StockPilot.Shared.Models.PagedResult<StockPilot.Application.Categories.Dtos.CategoryListDto>
+@{
+    ViewData["Title"] = "Silinen Kategoriler";
+    var filter = ViewBag.Filter as StockPilot.Application.Categories.Dtos.CategoryFilterDto ?? new StockPilot.Application.Categories.Dtos.CategoryFilterDto();
+    var pageSize = filter.PageSize <= 0 ? 10 : filter.PageSize;
+    var successMessage = TempData["SuccessMessage"] as string;
+    var errorMessage = TempData["ErrorMessage"] as string;
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Silinen Kategoriler",
+        Description = "Silinen kategorileri buradan geri alabilirsiniz.",
+        Actions =
+        [
+            new PageHeaderActionModel
+            {
+                Text = "Aktif Kategorilere Don",
+                Link = Url.Action("Index") ?? string.Empty,
+                Icon = "bi bi-arrow-left-circle",
+                ButtonClass = "btn btn-outline-secondary module-action-btn"
+            }
+        ]
+    };
+
+    var toolbar = new DataTableToolbarModel
+    {
+        FormAction = Url.Action("Deleted") ?? string.Empty,
+        SearchTerm = filter.SearchTerm ?? string.Empty,
+        SearchPlaceholder = "Kategori adi veya aciklama ara...",
+        PageSize = pageSize
+    };
+
+    var emptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-archive",
+        Title = "Silinen kategori bulunmuyor.",
+        Description = "Geri alinabilecek bir kategori kaydi su an icin bulunamadi."
+    };
+}
+
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+@if (!string.IsNullOrWhiteSpace(successMessage))
+{
+    <div class="alert alert-success admin-alert mb-4" role="alert">
+        <i class="bi bi-check-circle-fill"></i>
+        <span>@successMessage</span>
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-danger admin-alert mb-4" role="alert">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>@errorMessage</span>
+    </div>
+}
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Silinen Kategori Listesi</h3>
+            <p>Geri alma islemleri icin arsivlenmis kategori kayitlari.</p>
+        </div>
+        <span class="panel-tag">@Model.TotalCount kayit</span>
+    </div>
+
+    <partial name="Components/_DataTableToolbar" model="toolbar" />
+
+    @if (!Model.Items.Any())
+    {
+        <partial name="Components/_EmptyState" model="emptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Kategori Adi</th>
+                        <th>Aciklama</th>
+                        <th>Urun Sayisi</th>
+                        <th>Silinme/Guncellenme Tarihi</th>
+                        <th>Islemler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Items)
+                    {
+                        var restoreModal = new ConfirmModalModel
+                        {
+                            Id = $"restore-category-{item.Id}",
+                            Title = "Kategoriyi Geri Al",
+                            Message = "Bu kategoriyi geri almak istediginize emin misiniz?",
+                            ConfirmText = "Geri Al",
+                            ConfirmButtonClass = "btn btn-success",
+                            FormAction = Url.Action("Restore") ?? string.Empty,
+                            HiddenInputs = new Dictionary<string, string>
+                            {
+                                ["id"] = item.Id.ToString()
+                            }
+                        };
+
+                        <tr>
+                            <td>
+                                <div class="product-name-cell">
+                                    <strong>@item.Name</strong>
+                                    <small>Olusturma: @item.CreatedDate.ToString("dd.MM.yyyy")</small>
+                                </div>
+                            </td>
+                            <td>@(string.IsNullOrWhiteSpace(item.Description) ? "-" : item.Description)</td>
+                            <td>@item.ProductCount</td>
+                            <td>@(item.UpdatedDate?.ToString("dd.MM.yyyy") ?? "-")</td>
+                            <td>
+                                <button type="button" class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#@restoreModal.Id">Geri Al</button>
+                                <partial name="Components/_ConfirmModal" model="restoreModal" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.TotalPages > 1)
+        {
+            <nav aria-label="Silinen kategori sayfalama" class="pagination-wrap">
+                <ul class="pagination mb-0">
+                    @for (var i = 1; i <= Model.TotalPages; i++)
+                    {
+                        <li class="page-item @(i == Model.Page ? "active" : string.Empty)">
+                            <a class="page-link" asp-action="Deleted"
+                               asp-route-SearchTerm="@filter.SearchTerm"
+                               asp-route-Page="@i"
+                               asp-route-PageSize="@pageSize">
+                                @i
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        }
+    }
+</section>

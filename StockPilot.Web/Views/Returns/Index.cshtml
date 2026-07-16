@@ -1,0 +1,203 @@
+@model StockPilot.Web.Models.Returns.ReturnIndexViewModel
+@using StockPilot.Shared.Constants
+@{
+    ViewData["Title"] = "Iadeler";
+    var filter = Model.Filter ?? new StockPilot.Application.Returns.Dtos.ReturnFilterDto();
+    var pageSize = filter.PageSize <= 0 ? 10 : filter.PageSize;
+    var successMessage = TempData["SuccessMessage"] as string;
+    var errorMessage = TempData["ErrorMessage"] as string;
+    var hasFilters = !string.IsNullOrWhiteSpace(filter.SearchTerm) || !string.IsNullOrWhiteSpace(filter.Status) || filter.DateFrom.HasValue || filter.DateTo.HasValue;
+
+    var canCreateReturn = User.IsInRole(RoleConstants.Admin) || User.IsInRole(RoleConstants.Manager) || User.IsInRole(RoleConstants.Sales);
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Iadeler",
+        Description = "Teslim edilen siparislere ait iade kayitlarini izleyin ve yeni iade olusturun."
+    };
+
+    if (canCreateReturn)
+    {
+        pageHeader.PrimaryButtonText = "Yeni Iade";
+        pageHeader.PrimaryButtonLink = Url.Action("Create") ?? string.Empty;
+        pageHeader.PrimaryButtonIcon = "bi bi-plus-circle";
+    }
+
+    var emptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-arrow-counterclockwise",
+        Title = hasFilters ? "Filtrelerinize uygun iade bulunamadi." : "Henuz iade kaydi bulunmuyor.",
+        Description = hasFilters
+            ? "Arama veya tarih filtrelerini guncelleyerek tekrar deneyin."
+            : "Teslim edilen siparislerden iade kaydi olusturuldugunda bu listede gorunecek."
+    };
+}
+
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+@if (!string.IsNullOrWhiteSpace(successMessage))
+{
+    <div class="alert alert-success admin-alert mb-4" role="alert">
+        <i class="bi bi-check-circle-fill"></i>
+        <span>@successMessage</span>
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-danger admin-alert mb-4" role="alert">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>@errorMessage</span>
+    </div>
+}
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Iade Listesi</h3>
+            <p>Olusturulan iade kayitlarini durum bazinda takip edin.</p>
+        </div>
+        <span class="panel-tag">@Model.Returns.TotalCount kayit</span>
+    </div>
+
+    <form method="get" class="product-filter-bar">
+        <div class="product-search-box">
+            <i class="bi bi-search"></i>
+            <input type="search" name="SearchTerm" value="@filter.SearchTerm" placeholder="Iade no, siparis no veya musteri ara..." />
+        </div>
+
+        <div class="product-filter-meta">
+            <select name="Status" class="form-select product-select">
+                @if (string.IsNullOrWhiteSpace(filter.Status))
+                {
+                    <option value="" selected>Tum Durumlar</option>
+                }
+                else
+                {
+                    <option value="">Tum Durumlar</option>
+                }
+
+                @foreach (var status in Model.Statuses)
+                {
+                    if (string.Equals(filter.Status, status.Value, StringComparison.OrdinalIgnoreCase))
+                    {
+                        <option value="@status.Value" selected>@status.Text</option>
+                    }
+                    else
+                    {
+                        <option value="@status.Value">@status.Text</option>
+                    }
+                }
+            </select>
+
+            <select name="PageSize" class="form-select product-select">
+                @foreach (var option in new[] { 10, 20, 50 })
+                {
+                    if (pageSize == option)
+                    {
+                        <option value="@option" selected>@option / sayfa</option>
+                    }
+                    else
+                    {
+                        <option value="@option">@option / sayfa</option>
+                    }
+                }
+            </select>
+
+            <button type="submit" class="btn btn-dark px-4">Filtrele</button>
+        </div>
+    </form>
+
+    <form method="get" class="row g-3 mt-1 mb-4">
+        <input type="hidden" name="SearchTerm" value="@filter.SearchTerm" />
+        <input type="hidden" name="Status" value="@filter.Status" />
+        <input type="hidden" name="PageSize" value="@pageSize" />
+        <div class="col-md-4">
+            <label class="form-label">Baslangic Tarihi</label>
+            <input type="date" name="DateFrom" value="@filter.DateFrom?.ToString("yyyy-MM-dd")" class="form-control admin-input" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Bitis Tarihi</label>
+            <input type="date" name="DateTo" value="@filter.DateTo?.ToString("yyyy-MM-dd")" class="form-control admin-input" />
+        </div>
+        <div class="col-md-4 d-flex align-items-end gap-2">
+            <button type="submit" class="btn btn-outline-secondary flex-fill">Tarih Uygula</button>
+            <a asp-action="Index" class="btn btn-outline-dark">Temizle</a>
+        </div>
+    </form>
+
+    @if (!Model.Returns.Items.Any())
+    {
+        <partial name="Components/_EmptyState" model="emptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Iade No</th>
+                        <th>Siparis No</th>
+                        <th>Musteri</th>
+                        <th>Durum</th>
+                        <th>Olusturulma</th>
+                        <th>Detay</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Returns.Items)
+                    {
+                        var badge = new StatusBadgeModel
+                        {
+                            Text = item.Status,
+                            Variant = item.Status == "Beklemede"
+                                ? StatusBadgeVariant.Passive
+                                : item.Status == "Reddedildi"
+                                    ? StatusBadgeVariant.Deleted
+                                    : StatusBadgeVariant.Active
+                        };
+
+                        <tr>
+                            <td>
+                                <div class="product-name-cell">
+                                    <strong>@item.ReturnNo</strong>
+                                    <small>@item.ItemCount kalem / @item.TotalQuantity adet</small>
+                                </div>
+                            </td>
+                            <td>@item.OrderNo</td>
+                            <td>@item.CustomerName</td>
+                            <td>
+                                <partial name="Components/_StatusBadge" model="badge" />
+                            </td>
+                            <td>@item.CreatedDate.ToString("dd.MM.yyyy HH:mm")</td>
+                            <td>
+                                <a asp-action="Detail" asp-route-id="@item.Id" class="btn btn-outline-secondary btn-sm">Detay</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.Returns.TotalPages > 1)
+        {
+            <nav aria-label="Iade sayfalama" class="pagination-wrap">
+                <ul class="pagination mb-0">
+                    @for (var i = 1; i <= Model.Returns.TotalPages; i++)
+                    {
+                        <li class="page-item @(i == Model.Returns.Page ? "active" : string.Empty)">
+                            <a class="page-link" asp-action="Index"
+                               asp-route-SearchTerm="@filter.SearchTerm"
+                               asp-route-Status="@filter.Status"
+                               asp-route-DateFrom="@filter.DateFrom?.ToString("yyyy-MM-dd")"
+                               asp-route-DateTo="@filter.DateTo?.ToString("yyyy-MM-dd")"
+                               asp-route-Page="@i"
+                               asp-route-PageSize="@pageSize">
+                                @i
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        }
+    }
+</section>

@@ -1,0 +1,333 @@
+@model StockPilot.Web.Models.Returns.ReturnDetailViewModel
+@using StockPilot.Domain.Enums
+@{
+    ViewData["Title"] = "Iade Detay";
+    var returnDetail = Model.Return;
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Iadeler", Controller = "Returns", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Detay", IsActive = true }
+        ]
+    };
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = returnDetail.ReturnNo,
+        Description = $"{returnDetail.OrderNo} numarali siparise ait iade kaydi."
+    };
+
+    var badge = new StatusBadgeModel
+    {
+        Text = returnDetail.Status,
+        Variant = returnDetail.StatusCode switch
+        {
+            ReturnStatus.Pending => StatusBadgeVariant.Passive,
+            ReturnStatus.Rejected or ReturnStatus.Scrapped => StatusBadgeVariant.Deleted,
+            _ => StatusBadgeVariant.Active
+        },
+        AdditionalClass = "category-state-badge"
+    };
+
+    var statCards = new[]
+    {
+        new StatCardModel
+        {
+            Icon = "bi bi-shield-check",
+            Title = "Durum",
+            Value = returnDetail.Status,
+            Description = "Iade kaydinin mevcut workflow durumu.",
+            Color = "success"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-tag",
+            Title = "Iade Nedeni",
+            Value = string.IsNullOrWhiteSpace(returnDetail.Reason) ? "Belirtilmedi" : returnDetail.Reason,
+            Description = "Iade aciklamasi.",
+            Color = "primary"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-box-seam",
+            Title = "Kalem Sayisi",
+            Value = returnDetail.Items.Count.ToString(),
+            Description = "Iade icindeki urun kalemi adedi.",
+            Color = "info"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-123",
+            Title = "Toplam Miktar",
+            Value = returnDetail.Items.Sum(x => x.ReturnQuantity).ToString(),
+            Description = "Toplam iade miktari.",
+            Color = "warning"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-calendar-event",
+            Title = "Olusturulma Tarihi",
+            Value = returnDetail.CreatedDate.ToString("dd.MM.yyyy"),
+            Description = $"{returnDetail.CreatedDate:HH:mm} itibariyla kaydedildi.",
+            Color = "success"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-arrow-repeat",
+            Title = "Son Guncelleme",
+            Value = returnDetail.UpdatedDate?.ToString("dd.MM.yyyy HH:mm") ?? "Henuz guncellenmedi",
+            Description = "Son durum degisikligi zamani.",
+            Color = "primary"
+        }
+    };
+
+    var emptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-inboxes",
+        Title = "Bu iade kaydina ait urun bulunmuyor.",
+        Description = "Iade kalemleri olusturuldugunda bu tabloda gorunecek."
+    };
+
+    var canShowConditionEditor = Model.CanUpdateConditions && returnDetail.Items.Any();
+    var reviewTransitions = Model.AllowedStatusTransitions
+        .Where(x => x.IsAllowed && x.Status is ReturnStatus.Approved or ReturnStatus.Rejected)
+        .ToList();
+    var warehouseTransitions = Model.AllowedStatusTransitions
+        .Where(x => x.IsAllowed && x.Status is ReturnStatus.AddedToStock or ReturnStatus.Scrapped)
+        .ToList();
+
+    var returnTimeline = returnDetail.Timeline
+        .OrderBy(x => x.ChangedDateUtc)
+        .ThenBy(x => x.CorrelationId)
+        .ToList();
+
+    var timelineEmptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-clock-history",
+        Title = "Bu iade icin durum gecmisi bulunmuyor.",
+        Description = "Durum degisiklikleri yapildikca kayitlar burada gorunecek."
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+
+<section class="category-detail-shell">
+    <partial name="Components/_PageHeader" model="pageHeader" />
+    <div class="category-detail-state">
+        <partial name="Components/_StatusBadge" model="badge" />
+    </div>
+</section>
+
+@if (TempData["SuccessMessage"] is string successMessage)
+{
+    <div class="alert alert-success admin-alert" role="alert">
+        <i class="bi bi-check-circle-fill"></i>
+        <span>@successMessage</span>
+    </div>
+}
+
+@if (TempData["ErrorMessage"] is string errorMessage)
+{
+    <div class="alert alert-danger admin-alert" role="alert">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>@errorMessage</span>
+    </div>
+}
+
+<section class="panel-card module-panel mb-4">
+    <div class="row g-4 align-items-start">
+        <div class="col-lg-4">
+            <div class="detail-info-stack">
+                <span class="section-kicker">Siparis No</span>
+                <strong>@returnDetail.OrderNo</strong>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="detail-info-stack">
+                <span class="section-kicker">Musteri</span>
+                <strong>@returnDetail.CustomerName</strong>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="detail-info-stack">
+                <span class="section-kicker">Iade Aciklamasi</span>
+                <strong>@(string.IsNullOrWhiteSpace(returnDetail.Reason) ? "Belirtilmedi" : returnDetail.Reason)</strong>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="row g-4 mb-4 entity-overview-row">
+    @foreach (var statCard in statCards)
+    {
+        <div class="col-xl-2 col-md-4 col-sm-6">
+            <partial name="Components/_StatCard" model="statCard" />
+        </div>
+    }
+</section>
+
+@if (reviewTransitions.Any() || warehouseTransitions.Any())
+{
+    <section class="panel-card module-panel mb-4">
+        <div class="panel-header">
+            <div>
+                <h3>Iade Aksiyonlari</h3>
+                <p>Bu iade kaydi icin durum akisini rolunuze gore yonetin.</p>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            @foreach (var transition in reviewTransitions)
+            {
+                var isReject = transition.Status == ReturnStatus.Rejected;
+                <form asp-action="ChangeStatus" method="post" class="d-inline-flex">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="ReturnHeaderId" value="@returnDetail.Id" />
+                    <input type="hidden" name="RowVersion" value="@System.Convert.ToBase64String(returnDetail.RowVersion ?? System.Array.Empty<byte>())" />
+                    <input type="hidden" name="NewStatus" value="@transition.Status" />
+                    <button type="submit" class="btn @(isReject ? "btn-outline-danger" : "btn-dark")">
+                        <i class="bi @(isReject ? "bi-x-circle" : "bi-check2-circle")"></i>
+                        <span>@transition.DisplayName</span>
+                    </button>
+                </form>
+            }
+
+            @foreach (var transition in warehouseTransitions)
+            {
+                var isScrap = transition.Status == ReturnStatus.Scrapped;
+                <form asp-action="ChangeStatus" method="post" class="d-inline-flex">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="ReturnHeaderId" value="@returnDetail.Id" />
+                    <input type="hidden" name="RowVersion" value="@System.Convert.ToBase64String(returnDetail.RowVersion ?? System.Array.Empty<byte>())" />
+                    <input type="hidden" name="NewStatus" value="@transition.Status" />
+                    <button type="submit" class="btn @(isScrap ? "btn-outline-danger" : "btn-success")">
+                        <i class="bi @(isScrap ? "bi-trash3" : "bi-box-arrow-in-down")"></i>
+                        <span>@transition.DisplayName</span>
+                    </button>
+                </form>
+            }
+        </div>
+    </section>
+}
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Iade Urunleri</h3>
+            <p>Bu iade kaydina dahil edilen siparis kalemleri ve urun durumlari.</p>
+        </div>
+        <span class="panel-tag">@returnDetail.Items.Count kalem</span>
+    </div>
+
+    @if (!returnDetail.Items.Any())
+    {
+        <partial name="Components/_EmptyState" model="emptyState" />
+    }
+    else
+    {
+        <form asp-action="UpdateConditions" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="returnHeaderId" value="@returnDetail.Id" />
+            <input type="hidden" name="rowVersion" value="@System.Convert.ToBase64String(returnDetail.RowVersion ?? System.Array.Empty<byte>())" />
+
+            <div class="table-responsive">
+                <table class="table admin-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>SKU</th>
+                            <th>Urun</th>
+                            <th>Siparis Miktari</th>
+                            <th>Iade Miktari</th>
+                            <th>Urun Durumu</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (var i = 0; i < returnDetail.Items.Count; i++)
+                        {
+                            var item = returnDetail.Items[i];
+                            <tr>
+                                <td>
+                                    <strong>@item.SKU</strong>
+                                    <input type="hidden" name="items[@i].ReturnItemId" value="@item.ReturnItemId" />
+                                </td>
+                                <td>@item.ProductName</td>
+                                <td>@item.OrderedQuantity</td>
+                                <td>@item.ReturnQuantity</td>
+                                <td>
+                                    @if (canShowConditionEditor)
+                                    {
+                                        <select name="items[@i].ProductCondition" class="form-select form-select-sm">
+                                            @foreach (var option in Model.ConditionOptions)
+                                            {
+                                                var isSelected = string.Equals(option.Value, item.ProductCondition.ToString(), StringComparison.OrdinalIgnoreCase);
+                                                <option value="@option.Value" selected="@(isSelected ? "selected" : null)">@option.Text</option>
+                                            }
+                                        </select>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge-soft badge-blue">@item.ProductConditionDisplayName</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (canShowConditionEditor)
+            {
+                <div class="d-flex justify-content-end mt-3">
+                    <button type="submit" class="btn btn-outline-dark">
+                        <i class="bi bi-save2"></i>
+                        <span>Kosullari Kaydet</span>
+                    </button>
+                </div>
+            }
+        </form>
+    }
+</section>
+
+@if (returnTimeline.Any())
+{
+    <section class="panel-card module-panel mt-4">
+        <div class="panel-header">
+            <div>
+                <h3>Durum Gecmisi</h3>
+                <p>Iade durum degisiklikleri status history kayitlarindan beslenir.</p>
+            </div>
+        </div>
+        <div class="activity-feed">
+            @foreach (var item in returnTimeline)
+            {
+                <article class="activity-item">
+                    <div class="activity-icon">
+                        <i class="bi bi-clock-history"></i>
+                    </div>
+                    <div class="activity-body">
+                        <div class="activity-meta">
+                            <strong>@item.ChangedByUserName</strong>
+                            <span>@item.CorrelationId</span>
+                            <time>@item.ChangedDateUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</time>
+                        </div>
+                        <h4>@item.OldStatusDisplayName &rarr; @item.NewStatusDisplayName</h4>
+                        <p>@(string.IsNullOrWhiteSpace(item.Note) ? "Durum degisikligi kaydedildi." : item.Note)</p>
+                    </div>
+                </article>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel-card module-panel mt-4">
+        <div class="panel-header">
+            <div>
+                <h3>Durum Gecmisi</h3>
+                <p>Iade durum degisiklikleri status history kayitlarindan beslenir.</p>
+            </div>
+        </div>
+        <partial name="Components/_EmptyState" model="timelineEmptyState" />
+    </section>
+}

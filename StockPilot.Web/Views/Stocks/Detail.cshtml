@@ -1,0 +1,191 @@
+@model StockPilot.Application.Stocks.Dtos.StockDetailDto
+@{
+    ViewData["Title"] = "Stok Detay";
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Stoklar", Controller = "Stocks", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Detay", IsActive = true }
+        ]
+    };
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = Model.ProductName,
+        Description = $"SKU: {Model.SKU} | Depo: {Model.WarehouseName}",
+        Actions =
+        [
+            new PageHeaderActionModel
+            {
+                Text = "Stok Hareketi Olustur",
+                Link = Url.Action("Create", "StockMovements", new { productId = Model.ProductId, warehouseId = Model.WarehouseId, movementType = StockPilot.Domain.Enums.StockMovementType.In }) ?? string.Empty,
+                Icon = "bi bi-plus-circle",
+                ButtonClass = "btn btn-outline-secondary module-action-btn"
+            },
+            new PageHeaderActionModel
+            {
+                Text = "Stok Duzeltme Hareketi",
+                Link = Url.Action("Create", "StockMovements", new { productId = Model.ProductId, warehouseId = Model.WarehouseId, movementType = StockPilot.Domain.Enums.StockMovementType.Adjustment }) ?? string.Empty,
+                Icon = "bi bi-sliders",
+                ButtonClass = "btn btn-dark module-action-btn"
+            }
+        ]
+    };
+
+    var stockStatusBadge = new StatusBadgeModel
+    {
+        Variant = Model.IsCritical ? StatusBadgeVariant.Passive : StatusBadgeVariant.Active,
+        Text = Model.IsCritical ? "Kritik" : "Normal",
+        AdditionalClass = "category-state-badge"
+    };
+
+    var statCards = new[]
+    {
+        new StatCardModel
+        {
+            Icon = "bi bi-boxes",
+            Title = "Mevcut Stok",
+            Value = Model.Quantity.ToString(),
+            Description = "Depodaki guncel miktar.",
+            Color = "primary"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-exclamation-diamond",
+            Title = "Kritik Seviye",
+            Value = Model.CriticalStockLevel.ToString(),
+            Description = "Urun icin tanimli minimum seviye.",
+            Color = "warning"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-shield-check",
+            Title = "Durum",
+            Value = Model.IsCritical ? "Kritik" : "Normal",
+            Description = "Kritik stok kontrol sonucu.",
+            Color = Model.IsCritical ? "warning" : "success"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-arrow-repeat",
+            Title = "Son Guncelleme",
+            Value = Model.UpdatedDate?.ToString("dd.MM.yyyy HH:mm") ?? "Henuz guncellenmedi",
+            Description = "Son miktar degisikligi bilgisi.",
+            Color = "info"
+        }
+    };
+
+    var movementEmptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-arrow-left-right",
+        Title = "Henuz stok hareketi bulunmuyor.",
+        Description = "Stok hareketleri eklendiginde bu alanda son 10 hareket listelenecek."
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+
+<section class="category-detail-shell">
+    <partial name="Components/_PageHeader" model="pageHeader" />
+    <div class="category-detail-state">
+        <partial name="Components/_StatusBadge" model="stockStatusBadge" />
+    </div>
+</section>
+
+<section class="row g-4 mb-4">
+    @foreach (var statCard in statCards)
+    {
+        <div class="col-xl-3 col-md-6">
+            <partial name="Components/_StatCard" model="statCard" />
+        </div>
+    }
+</section>
+
+<section class="panel-card module-panel mb-4">
+    <div class="panel-header">
+        <div>
+            <h3>Urun Bilgileri</h3>
+            <p>Stok kaydina bagli temel urun referanslari.</p>
+        </div>
+    </div>
+
+    <div class="warehouse-summary-grid">
+        <div>
+            <span class="section-kicker">SKU</span>
+            <strong>@Model.SKU</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Urun</span>
+            <strong>@Model.ProductName</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Kategori</span>
+            <strong>@Model.CategoryName</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Marka</span>
+            <strong>@Model.BrandName</strong>
+        </div>
+    </div>
+</section>
+
+<section class="panel-card module-panel mb-4">
+    <div class="panel-header">
+        <div>
+            <h3>Depo Bilgileri</h3>
+            <p>Stok kaydinin bagli oldugu depo bilgisi.</p>
+        </div>
+    </div>
+
+    <div class="warehouse-summary-grid">
+        <div>
+            <span class="section-kicker">Depo Adi</span>
+            <strong>@Model.WarehouseName</strong>
+        </div>
+    </div>
+</section>
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Son Stok Hareketleri</h3>
+            <p>Bu urun ve depo kombinasyonuna ait son 10 hareketin ozeti.</p>
+        </div>
+        <span class="panel-tag">@Model.RecentMovements.Count hareket</span>
+    </div>
+
+    @if (!Model.RecentMovements.Any())
+    {
+        <partial name="Components/_EmptyState" model="movementEmptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Tur</th>
+                        <th>Miktar</th>
+                        <th>Aciklama</th>
+                        <th>Referans</th>
+                        <th>Tarih</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var movement in Model.RecentMovements)
+                    {
+                        <tr>
+                            <td>@movement.MovementType</td>
+                            <td>@movement.Quantity</td>
+                            <td>@(string.IsNullOrWhiteSpace(movement.Description) ? "-" : movement.Description)</td>
+                            <td>@(string.IsNullOrWhiteSpace(movement.ReferenceNo) ? "-" : movement.ReferenceNo)</td>
+                            <td>@movement.MovementDate.ToString("dd.MM.yyyy HH:mm")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

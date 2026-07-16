@@ -1,0 +1,235 @@
+@model StockPilot.Web.Models.StockMovements.StockMovementIndexViewModel
+@using Microsoft.AspNetCore.Mvc.Rendering
+@using StockPilot.Domain.Enums
+@{
+    ViewData["Title"] = "Stok Hareketleri";
+    var filter = Model.Filter ?? new StockPilot.Application.StockMovements.Dtos.StockMovementFilterDto();
+    var pageSize = filter.PageSize <= 0 ? 20 : filter.PageSize;
+    var successMessage = TempData["SuccessMessage"] as string;
+    var errorMessage = TempData["ErrorMessage"] as string;
+    var hasFilters = !string.IsNullOrWhiteSpace(filter.SearchTerm)
+        || filter.WarehouseId.HasValue
+        || filter.ProductId.HasValue
+        || filter.MovementType.HasValue
+        || filter.DateFrom.HasValue
+        || filter.DateTo.HasValue;
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Stok Hareketleri",
+        Description = "Depo bazli stok giris ve cikis hareketlerini inceleyin.",
+        PrimaryButtonText = "Yeni Hareket",
+        PrimaryButtonLink = Url.Action("Create") ?? string.Empty
+    };
+
+    var toolbar = new DataTableToolbarModel
+    {
+        FormAction = Url.Action("Index") ?? string.Empty,
+        SearchTerm = filter.SearchTerm ?? string.Empty,
+        SearchPlaceholder = "SKU, urun, referans veya aciklama ara...",
+        PageSize = pageSize,
+        PageSizeOptions = [20, 50, 100]
+    };
+
+    var emptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-arrow-left-right",
+        Title = hasFilters ? "Filtrelerinize uygun stok hareketi bulunamadi." : "Henuz stok hareketi bulunmuyor.",
+        Description = hasFilters
+            ? "Arama ve filtre secimlerinizi degistirerek tekrar deneyin."
+            : "Olusturulacak hareketler bu alanda tarih sirasiyla listelenecek.",
+        ActionText = hasFilters ? "Filtreleri Temizle" : "Yeni Hareket",
+        ActionLink = hasFilters ? Url.Action("Index") : Url.Action("Create")
+    };
+}
+
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+@if (!string.IsNullOrWhiteSpace(successMessage))
+{
+    <div class="alert alert-success admin-alert mb-4" role="alert">
+        <i class="bi bi-check-circle-fill"></i>
+        <span>@successMessage</span>
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-danger admin-alert mb-4" role="alert">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>@errorMessage</span>
+    </div>
+}
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Hareket Listesi</h3>
+            <p>Stok miktarini etkileyen tum hareketleri filtreleyip detaylarini inceleyin.</p>
+        </div>
+        <span class="panel-tag">@Model.Movements.TotalCount kayit</span>
+    </div>
+
+    <partial name="Components/_DataTableToolbar" model="toolbar" />
+
+    <form method="get" action="@Url.Action("Index")" class="row g-3 mt-1 mb-4">
+        <input type="hidden" name="SearchTerm" value="@filter.SearchTerm" />
+        <div class="col-xl-3 col-md-6">
+            <select name="WarehouseId" class="form-select product-select">
+                <option value="">Tum Depolar</option>
+                @foreach (var warehouse in Model.Warehouses)
+                {
+                    if (filter.WarehouseId?.ToString() == warehouse.Value)
+                    {
+                        <option value="@warehouse.Value" selected>@warehouse.Text</option>
+                    }
+                    else
+                    {
+                        <option value="@warehouse.Value">@warehouse.Text</option>
+                    }
+                }
+            </select>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <select name="ProductId" class="form-select product-select">
+                <option value="">Tum Urunler</option>
+                @foreach (var product in Model.Products)
+                {
+                    if (filter.ProductId?.ToString() == product.Value)
+                    {
+                        <option value="@product.Value" selected>@product.Text</option>
+                    }
+                    else
+                    {
+                        <option value="@product.Value">@product.Text</option>
+                    }
+                }
+            </select>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <select name="MovementType" class="form-select product-select">
+                <option value="">Tum Hareket Turleri</option>
+                @foreach (var movementType in Model.MovementTypes)
+                {
+                    if (filter.MovementType?.ToString() == movementType.Value)
+                    {
+                        <option value="@movementType.Value" selected>@movementType.Text</option>
+                    }
+                    else
+                    {
+                        <option value="@movementType.Value">@movementType.Text</option>
+                    }
+                }
+            </select>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <input type="date" name="DateFrom" value="@filter.DateFrom?.ToString("yyyy-MM-dd")" class="form-control admin-input" />
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <input type="date" name="DateTo" value="@filter.DateTo?.ToString("yyyy-MM-dd")" class="form-control admin-input" />
+        </div>
+        <div class="col-xl-3 col-md-6 d-flex gap-2">
+            <input type="hidden" name="PageSize" value="@pageSize" />
+            <button type="submit" class="btn btn-outline-secondary flex-fill">Ek Filtreleri Uygula</button>
+            <a asp-action="Index" class="btn btn-outline-dark">Temizle</a>
+        </div>
+    </form>
+
+    @if (!Model.Movements.Items.Any())
+    {
+        <partial name="Components/_EmptyState" model="emptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Tarih</th>
+                        <th>SKU</th>
+                        <th>Urun</th>
+                        <th>Depo</th>
+                        <th>Hareket Turu</th>
+                        <th>Miktar</th>
+                        <th>Etki</th>
+                        <th>Referans</th>
+                        <th>Aciklama</th>
+                        <th>Islemler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Movements.Items)
+                    {
+                        var movementBadge = new StatusBadgeModel
+                        {
+                            Variant = item.MovementType == StockPilot.Domain.Enums.StockMovementType.Adjustment
+                                ? StatusBadgeVariant.Deleted
+                                : item.SignedQuantity.HasValue && item.SignedQuantity.Value >= 0
+                                ? StatusBadgeVariant.Active
+                                : item.SignedQuantity.HasValue
+                                    ? StatusBadgeVariant.Passive
+                                    : StatusBadgeVariant.Deleted,
+                            Text = item.MovementType.ToString()
+                        };
+
+                        <tr>
+                            <td>@item.MovementDate.ToString("dd.MM.yyyy HH:mm")</td>
+                            <td><strong>@item.SKU</strong></td>
+                            <td>@item.ProductName</td>
+                            <td>@item.WarehouseName</td>
+                            <td>
+                                <partial name="Components/_StatusBadge" model="movementBadge" />
+                            </td>
+                            <td>@item.Quantity</td>
+                            <td>
+                                @if (item.MovementType == StockPilot.Domain.Enums.StockMovementType.Adjustment && !item.SignedQuantity.HasValue)
+                                {
+                                    <span class="text-muted fw-semibold">Hedefe duzeltildi</span>
+                                }
+                                else if (item.SignedQuantity.HasValue)
+                                {
+                                    <span class="@(item.SignedQuantity.Value >= 0 ? "text-success fw-semibold" : "text-danger fw-semibold")">
+                                        @(item.SignedQuantity.Value > 0 ? "+" : string.Empty)@item.SignedQuantity.Value
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span>-</span>
+                                }
+                            </td>
+                            <td>@(string.IsNullOrWhiteSpace(item.ReferenceNo) ? "-" : item.ReferenceNo)</td>
+                            <td>@(string.IsNullOrWhiteSpace(item.Description) ? "-" : item.Description)</td>
+                            <td>
+                                <a asp-action="Detail" asp-route-id="@item.Id" class="btn btn-outline-secondary btn-sm">Detay</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.Movements.TotalPages > 1)
+        {
+            <nav aria-label="Stok hareketleri sayfalama" class="pagination-wrap">
+                <ul class="pagination mb-0">
+                    @for (var i = 1; i <= Model.Movements.TotalPages; i++)
+                    {
+                        <li class="page-item @(i == Model.Movements.Page ? "active" : string.Empty)">
+                            <a class="page-link" asp-action="Index"
+                               asp-route-SearchTerm="@filter.SearchTerm"
+                               asp-route-WarehouseId="@filter.WarehouseId"
+                               asp-route-ProductId="@filter.ProductId"
+                               asp-route-MovementType="@filter.MovementType"
+                               asp-route-DateFrom="@filter.DateFrom?.ToString("yyyy-MM-dd")"
+                               asp-route-DateTo="@filter.DateTo?.ToString("yyyy-MM-dd")"
+                               asp-route-Page="@i"
+                               asp-route-PageSize="@pageSize">
+                                @i
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        }
+    }
+</section>

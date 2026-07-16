@@ -1,0 +1,48 @@
+@model StockPilot.Web.Models.Imports.ImportExecutionResultViewModel
+@{
+    ViewData["Title"] = "Tedarikci Import Sonucu";
+    var importToken = ViewBag.ImportToken as string;
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Tedarikci Import Sonucu",
+        Description = "Toplu tedarikci ice aktarma akisinin sonuc ozeti.",
+        Actions =
+        [
+            new PageHeaderActionModel
+            {
+                Text = "Tedarikcilere Git",
+                Link = Url.Action("Index", "Suppliers") ?? string.Empty,
+                Icon = "bi bi-truck",
+                ButtonClass = "btn btn-primary module-action-btn"
+            }
+        ]
+    };
+    var statCards = new[]
+    {
+        new StatCardModel { Icon = "bi bi-check2-circle", Title = "Created", Value = Model.Result.ImportedRows.ToString(), Description = "Yeni kayitlar", Color = "success" },
+        new StatCardModel { Icon = "bi bi-arrow-repeat", Title = "Updated", Value = Model.Result.UpdatedRows.ToString(), Description = "Guncellenen kayitlar", Color = "info" },
+        new StatCardModel { Icon = "bi bi-skip-forward", Title = "Skipped", Value = Model.Result.SkippedRows.ToString(), Description = "Atlanan satirlar", Color = "warning" },
+        new StatCardModel { Icon = "bi bi-x-octagon", Title = "Failed", Value = Model.Result.FailedRows.ToString(), Description = "Basarisiz satirlar", Color = "danger" }
+    };
+}
+
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+<section class="row g-3 mb-4">
+    @foreach (var card in statCards)
+    {
+        <div class="col-12 col-md-6 col-xl-3">
+            <partial name="Components/_StatCard" model="card" />
+        </div>
+    }
+</section>
+
+@if (!string.IsNullOrWhiteSpace(importToken) && !string.IsNullOrWhiteSpace(Model.Result.ErrorReportFileName))
+{
+    <div class="mb-4">
+        <a asp-action="DownloadErrorReport" asp-route-importToken="@importToken" asp-route-importType="Suppliers" class="btn btn-outline-secondary">
+            <i class="bi bi-file-earmark-excel"></i>
+            <span>Hata Raporunu Indir</span>
+        </a>
+    </div>
+}

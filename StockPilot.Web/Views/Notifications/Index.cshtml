@@ -1,0 +1,267 @@
+@model StockPilot.Web.Models.Notifications.NotificationIndexViewModel
+@using StockPilot.Domain.Enums
+@using StockPilot.Infrastructure.Helpers
+@{
+    ViewData["Title"] = "Bildirimler";
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Bildirim Merkezi",
+        Description = "Workflow, stok, satın alma, iade ve import bildirimlerinizi tek yerden takip edin.",
+        PrimaryButtonText = "Tumunu Okundu Yap",
+        PrimaryButtonLink = null,
+        PrimaryButtonIcon = "bi bi-check2-all"
+    };
+
+    var toolbar = new DataTableToolbarModel
+    {
+        FormAction = Url.Action("Index", "Notifications") ?? string.Empty,
+        SearchTerm = Model.Filter.SearchTerm ?? string.Empty,
+        SearchPlaceholder = "Baslik, mesaj, entity veya alici ara",
+        PageSize = Model.Filter.PageSize,
+        PageSizeOptions = [10, 20, 50]
+    };
+
+    var dateFromValue = Model.Filter.DateFrom?.ToString("yyyy-MM-dd");
+    var dateToValue = Model.Filter.DateTo?.ToString("yyyy-MM-dd");
+
+    var emptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-bell-slash",
+        Title = string.IsNullOrWhiteSpace(Model.Filter.SearchTerm) && !Model.Filter.Status.HasValue && !Model.Filter.Priority.HasValue && !Model.Filter.Type.HasValue
+            ? "Henüz bildirim bulunmuyor."
+            : "Filtrelerinize uygun bildirim bulunamadı.",
+        Description = "Bildirimleriniz burada listelenecek. Workflow, operasyon ve sistem olaylari otomatik olarak buraya dusurulur."
+    };
+
+    var totalCard = new StatCardModel
+    {
+        Icon = "bi bi-bell",
+        Title = "Toplam",
+        Value = Model.Notifications.TotalCount.ToString("N0"),
+        Description = "Filtrelenen toplam bildirim",
+        Color = "primary"
+    };
+
+    var unreadCard = new StatCardModel
+    {
+        Icon = "bi bi-envelope-open",
+        Title = "Okunmamis",
+        Value = Model.Notifications.Items.Count(x => !x.IsRead).ToString("N0"),
+        Description = "Hemen aksiyon bekleyen bildirimler",
+        Color = "warning"
+    };
+
+    var criticalCard = new StatCardModel
+    {
+        Icon = "bi bi-exclamation-triangle",
+        Title = "Kritik",
+        Value = Model.Notifications.Items.Count(x => x.Priority == NotificationPriority.Critical).ToString("N0"),
+        Description = "Kritik oncelikli bildirimler",
+        Color = "danger"
+    };
+
+    var workflowCard = new StatCardModel
+    {
+        Icon = "bi bi-ui-checks-grid",
+        Title = "Workflow",
+        Value = Model.Notifications.Items.Count(x => x.Type is NotificationType.WorkflowWaitingApproval or NotificationType.WorkflowApproved or NotificationType.WorkflowRejected or NotificationType.WorkflowRevisionRequested or NotificationType.StockAdjustmentWaitingApproval).ToString("N0"),
+        Description = "Is akisi bildirimleri",
+        Color = "info"
+    };
+}
+
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+<div class="panel-card mb-4">
+    <form method="get" asp-action="Index" class="notification-filter-grid">
+        <div class="notification-filter-main">
+            <partial name="Components/_DataTableToolbar" model="toolbar" />
+        </div>
+
+        <div class="notification-filter-extras">
+            <div class="form-floating">
+                <select class="form-select" asp-for="Filter.Status" asp-items="Model.StatusOptions">
+                </select>
+                <label asp-for="Filter.Status">Durum</label>
+            </div>
+            <div class="form-floating">
+                <select class="form-select" asp-for="Filter.Type" asp-items="Model.TypeOptions">
+                </select>
+                <label asp-for="Filter.Type">Tur</label>
+            </div>
+            <div class="form-floating">
+                <select class="form-select" asp-for="Filter.Priority" asp-items="Model.PriorityOptions">
+                </select>
+                <label asp-for="Filter.Priority">Oncelik</label>
+            </div>
+            <div class="form-floating">
+                <input asp-for="Filter.DateFrom" type="date" class="form-control" />
+                <label asp-for="Filter.DateFrom">Baslangic</label>
+            </div>
+            <div class="form-floating">
+                <input asp-for="Filter.DateTo" type="date" class="form-control" />
+                <label asp-for="Filter.DateTo">Bitis</label>
+            </div>
+            <button type="submit" class="btn btn-primary sp-btn-primary">Filtrele</button>
+            <a asp-action="Index" class="btn btn-outline-secondary sp-btn-secondary">Temizle</a>
+        </div>
+    </form>
+</div>
+
+<section class="row g-4 mb-4">
+    <div class="col-12 col-md-6 col-xxl-3">
+        <partial name="Components/_StatCard" model="totalCard" />
+    </div>
+    <div class="col-12 col-md-6 col-xxl-3">
+        <partial name="Components/_StatCard" model="unreadCard" />
+    </div>
+    <div class="col-12 col-md-6 col-xxl-3">
+        <partial name="Components/_StatCard" model="criticalCard" />
+    </div>
+    <div class="col-12 col-md-6 col-xxl-3">
+        <partial name="Components/_StatCard" model="workflowCard" />
+    </div>
+</section>
+
+<section class="panel-card">
+    <div class="panel-header">
+        <div>
+            <h3>Bildirim Listesi</h3>
+            <p>Son icerikleri inceleyin, okundu olarak isaretleyin veya arsivleyin.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <form asp-action="MarkAllAsRead" method="post" class="d-inline">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@(ViewContext.HttpContext.Request.Path + ViewContext.HttpContext.Request.QueryString)" />
+                <button type="submit" class="btn btn-outline-primary btn-sm">Tumunu Okundu Yap</button>
+            </form>
+            <a asp-action="ExportExcel" asp-route-searchTerm="@Model.Filter.SearchTerm" class="btn btn-outline-secondary btn-sm">Excel</a>
+            <a asp-action="ExportCsv" asp-route-searchTerm="@Model.Filter.SearchTerm" class="btn btn-outline-secondary btn-sm">CSV</a>
+        </div>
+    </div>
+
+    @if (!Model.Notifications.Items.Any())
+    {
+        <partial name="Components/_EmptyState" model="emptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle mb-0 notification-table">
+                <thead>
+                    <tr>
+                        <th>Bildirim</th>
+                        <th>Tur</th>
+                        <th>Oncelik</th>
+                        <th>Durum</th>
+                        <th>Tarih</th>
+                        <th>Islemler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var notification in Model.Notifications.Items)
+                    {
+                        var statusBadge = new StatusBadgeModel
+                        {
+                            Text = NotificationDisplayHelper.GetStatusDisplayName(notification.Status),
+                            Variant = notification.Status switch
+                            {
+                                NotificationStatus.Read => StatusBadgeVariant.Active,
+                                NotificationStatus.Archived => StatusBadgeVariant.Deleted,
+                                NotificationStatus.Expired => StatusBadgeVariant.Passive,
+                                _ => StatusBadgeVariant.Passive
+                            }
+                        };
+
+                        var priorityBadge = new StatusBadgeModel
+                        {
+                            Text = NotificationDisplayHelper.GetPriorityDisplayName(notification.Priority),
+                            Variant = notification.Priority switch
+                            {
+                                NotificationPriority.Critical => StatusBadgeVariant.Deleted,
+                                NotificationPriority.High => StatusBadgeVariant.Passive,
+                                NotificationPriority.Low => StatusBadgeVariant.Passive,
+                                _ => StatusBadgeVariant.Active
+                            }
+                        };
+
+                        var typeBadge = new StatusBadgeModel
+                        {
+                            Text = NotificationDisplayHelper.GetTypeDisplayName(notification.Type),
+                            Variant = StatusBadgeVariant.Active
+                        };
+
+                        var archiveModalId = $"archiveNotificationModal_{notification.Id}";
+                        var archiveModal = new ConfirmModalModel
+                        {
+                            Id = archiveModalId,
+                            Title = "Bildirim Arsivle",
+                            Message = "Bu bildirimi arsivlemek istiyor musunuz?",
+                            ConfirmText = "Arsivle",
+                            ConfirmButtonClass = "btn btn-warning",
+                            FormAction = Url.Action("Archive", "Notifications") ?? string.Empty,
+                            HiddenInputs = new Dictionary<string, string>
+                            {
+                                ["id"] = notification.Id.ToString(),
+                                ["returnUrl"] = ViewContext.HttpContext.Request.Path + ViewContext.HttpContext.Request.QueryString
+                            }
+                        };
+
+                        <tr class="@(notification.IsRead ? string.Empty : "notification-row-unread")">
+                            <td>
+                                <div class="notification-cell">
+                                    <span class="notification-cell-icon">
+                                        <i class="@notification.Icon"></i>
+                                    </span>
+                                    <div>
+                                        <strong>@notification.Title</strong>
+                                        <p class="mb-0 text-muted">@notification.Message</p>
+                                        @if (!string.IsNullOrWhiteSpace(notification.Recipient))
+                                        {
+                                            <small class="text-muted">@notification.Recipient</small>
+                                        }
+                                    </div>
+                                </div>
+                            </td>
+                            <td><partial name="Components/_StatusBadge" model="typeBadge" /></td>
+                            <td><partial name="Components/_StatusBadge" model="priorityBadge" /></td>
+                            <td><partial name="Components/_StatusBadge" model="statusBadge" /></td>
+                            <td>@notification.CreatedDate.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                            <td>
+                                <div class="d-flex gap-2 flex-wrap">
+                                    <a asp-action="Detail" asp-route-id="@notification.Id" class="btn btn-outline-dark btn-sm">Detay</a>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#@archiveModalId">Arsivle</button>
+                                </div>
+                                <partial name="Components/_ConfirmModal" model="archiveModal" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <div class="pagination-wrap">
+        <nav aria-label="Bildirim sayfalama">
+            <ul class="pagination">
+                @for (var pageNumber = 1; pageNumber <= Model.Notifications.TotalPages; pageNumber++)
+                {
+                    <li class="page-item @(pageNumber == Model.Notifications.Page ? "active" : string.Empty)">
+                        <a class="page-link" asp-action="Index"
+                           asp-route-SearchTerm="@Model.Filter.SearchTerm"
+                           asp-route-Status="@Model.Filter.Status"
+                           asp-route-Type="@Model.Filter.Type"
+                            asp-route-Priority="@Model.Filter.Priority"
+                           asp-route-DateFrom="@dateFromValue"
+                           asp-route-DateTo="@dateToValue"
+                           asp-route-page="@pageNumber"
+                           asp-route-pagesize="@Model.Filter.PageSize">
+                            @pageNumber
+                        </a>
+                    </li>
+                }
+            </ul>
+        </nav>
+    </div>
+</section>

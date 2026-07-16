@@ -1,0 +1,215 @@
+@model StockPilot.Application.Warehouses.Dtos.WarehouseDetailDto
+@{
+    ViewData["Title"] = "Depo Detay";
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Depolar", Controller = "Warehouses", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Detay", IsActive = true }
+        ]
+    };
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = Model.Name,
+        Description = $"Kod: {Model.Code} | Adres: {(string.IsNullOrWhiteSpace(Model.Address) ? "-" : Model.Address)}"
+    };
+
+    var warehouseStatusBadge = new StatusBadgeModel
+    {
+        Variant = Model.IsActive ? StatusBadgeVariant.Active : StatusBadgeVariant.Passive,
+        AdditionalClass = "category-state-badge"
+    };
+
+    var statCards = new[]
+    {
+        new StatCardModel
+        {
+            Icon = "bi bi-layout-sidebar-inset",
+            Title = "Raf Sayisi",
+            Value = Model.ShelfCount.ToString(),
+            Description = "Bu depoya bagli aktif raf adedi.",
+            Color = "primary"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-box-seam",
+            Title = "Urun Sayisi",
+            Value = Model.ProductCount.ToString(),
+            Description = "Stokta bulunan farkli urun adedi.",
+            Color = "info"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-boxes",
+            Title = "Toplam Stok",
+            Value = Model.TotalStockQuantity.ToString(),
+            Description = "Tum raflardaki toplam miktar.",
+            Color = "warning"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-calendar-event",
+            Title = "Olusturulma",
+            Value = Model.CreatedDate.ToString("dd.MM.yyyy"),
+            Description = $"{Model.CreatedDate:HH:mm} itibariyla olusturuldu.",
+            Color = "primary"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-arrow-repeat",
+            Title = "Son Guncelleme",
+            Value = Model.UpdatedDate?.ToString("dd.MM.yyyy HH:mm") ?? "Henuz guncellenmedi",
+            Description = "En son degisiklik bilgisi.",
+            Color = "warning"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-shield-check",
+            Title = "Durum",
+            Value = Model.IsActive ? "Aktif" : "Pasif",
+            Description = "Deponun operasyon kullanim durumu.",
+            Color = "success"
+        }
+    };
+
+    var shelfEmptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-diagram-3",
+        Title = "Bu depoya henuz raf tanimlanmamis.",
+        Description = "Raf kayitlari eklendiginde bu alanda stok yogunlugu ile birlikte listelenecek."
+    };
+
+    var stockEmptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-inboxes",
+        Title = "Bu depoda henuz stok bulunmuyor.",
+        Description = "Urunler depoya baglandiginda bu tabloda urun bazli stok ozeti gorunecek."
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+
+<section class="category-detail-shell">
+    <partial name="Components/_PageHeader" model="pageHeader" />
+    <div class="category-detail-state">
+        <partial name="Components/_StatusBadge" model="warehouseStatusBadge" />
+    </div>
+</section>
+
+<section class="panel-card module-panel warehouse-summary-panel mb-4">
+    <div class="warehouse-summary-grid">
+        <div>
+            <span class="section-kicker">Depo Kodu</span>
+            <strong>@Model.Code</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Durum</span>
+            <strong>@(Model.IsActive ? "Aktif" : "Pasif")</strong>
+        </div>
+        <div class="warehouse-summary-address">
+            <span class="section-kicker">Adres</span>
+            <strong>@(string.IsNullOrWhiteSpace(Model.Address) ? "-" : Model.Address)</strong>
+        </div>
+    </div>
+</section>
+
+<section class="row g-4 mb-4 entity-overview-row">
+    @foreach (var statCard in statCards)
+    {
+        <div class="col-xl-4 col-md-6">
+            <partial name="Components/_StatCard" model="statCard" />
+        </div>
+    }
+</section>
+
+<section class="panel-card module-panel mb-4">
+    <div class="panel-header">
+        <div>
+            <h3>Raflar</h3>
+            <p>Depoya bagli raflarin stok dagilimi ve kullanim ozetleri.</p>
+        </div>
+        <span class="panel-tag">@Model.ShelfCount raf</span>
+    </div>
+
+    @if (!Model.Shelves.Any())
+    {
+        <partial name="Components/_EmptyState" model="shelfEmptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Raf Kodu</th>
+                        <th>Aciklama</th>
+                        <th>Stok Kaydi</th>
+                        <th>Toplam Miktar</th>
+                        <th>Durum</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var shelf in Model.Shelves)
+                    {
+                        var shelfStatusBadge = new StatusBadgeModel
+                        {
+                            Variant = shelf.IsActive ? StatusBadgeVariant.Active : StatusBadgeVariant.Passive
+                        };
+
+                        <tr>
+                            <td><strong>@shelf.Code</strong></td>
+                            <td>@(string.IsNullOrWhiteSpace(shelf.Description) ? "-" : shelf.Description)</td>
+                            <td>@shelf.StockRecordCount</td>
+                            <td>@shelf.TotalQuantity</td>
+                            <td>
+                                <partial name="Components/_StatusBadge" model="shelfStatusBadge" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Depodaki Urunler</h3>
+            <p>Urun bazinda birlesik stok miktarlari.</p>
+        </div>
+        <span class="panel-tag">@Model.ProductCount urun</span>
+    </div>
+
+    @if (!Model.Stocks.Any())
+    {
+        <partial name="Components/_EmptyState" model="stockEmptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>SKU</th>
+                        <th>Urun</th>
+                        <th>Toplam Miktar</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var stock in Model.Stocks)
+                    {
+                        <tr>
+                            <td><strong>@stock.SKU</strong></td>
+                            <td>@stock.ProductName</td>
+                            <td>@stock.Quantity</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

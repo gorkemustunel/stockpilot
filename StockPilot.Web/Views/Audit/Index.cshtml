@@ -1,0 +1,210 @@
+@model StockPilot.Web.Models.Audit.AuditIndexViewModel
+@using StockPilot.Shared.Constants
+@{
+    ViewData["Title"] = "Audit Merkezi";
+
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Audit", IsActive = true }
+        ]
+    };
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Audit Merkezi",
+        Description = "Kritik islem kayitlarini, eski/yeni degerleri ve kullanici hareketlerini inceleyin.",
+        Actions =
+        [
+            new PageHeaderActionModel
+            {
+                Text = "Excel Export",
+                Link = Url.Action("ExportExcel", "Audit", Model.Filter) ?? string.Empty,
+                Icon = "bi bi-file-earmark-excel",
+                ButtonClass = "btn btn-dark module-action-btn"
+            },
+            new PageHeaderActionModel
+            {
+                Text = "CSV Export",
+                Link = Url.Action("ExportCsv", "Audit", Model.Filter) ?? string.Empty,
+                Icon = "bi bi-filetype-csv",
+                ButtonClass = "btn btn-outline-dark module-action-btn"
+            }
+        ]
+    };
+
+    var emptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-shield-check",
+        Title = "Audit kaydi bulunamadi.",
+        Description = "Secili filtreler icin kayit olusmadiysa burada bos durum gosterilir."
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+<section class="panel-card module-panel mb-4">
+    <form method="get" class="row g-3">
+        <div class="col-12 col-xl-3">
+            <label class="form-label">Arama</label>
+            <input asp-for="Filter.SearchTerm" class="form-control" placeholder="Kullanici, entity, action veya JSON" />
+        </div>
+        <div class="col-6 col-xl-2">
+            <label class="form-label">Entity</label>
+            <select asp-for="Filter.EntityName" class="form-select">
+                <option value="">Tum entity'ler</option>
+                <option value="@AuditEntities.Product">Product</option>
+                <option value="@AuditEntities.Category">Category</option>
+                <option value="@AuditEntities.Supplier">Supplier</option>
+                <option value="@AuditEntities.Warehouse">Warehouse</option>
+                <option value="@AuditEntities.Stock">Stock</option>
+                <option value="@AuditEntities.StockMovement">StockMovement</option>
+                <option value="@AuditEntities.PurchaseOrder">PurchaseOrder</option>
+                <option value="@AuditEntities.Order">Order</option>
+                <option value="@AuditEntities.Return">Return</option>
+                <option value="@AuditEntities.ExcelImport">ExcelImport</option>
+            </select>
+        </div>
+        <div class="col-6 col-xl-2">
+            <label class="form-label">Action</label>
+            <select asp-for="Filter.Action" class="form-select">
+                <option value="">Tum action'lar</option>
+                <option value="@AuditActions.Create">Create</option>
+                <option value="@AuditActions.Update">Update</option>
+                <option value="@AuditActions.Delete">Delete</option>
+                <option value="@AuditActions.Restore">Restore</option>
+                <option value="@AuditActions.StatusChange">StatusChange</option>
+                <option value="@AuditActions.Adjustment">Adjustment</option>
+                <option value="@AuditActions.InitialImport">InitialImport</option>
+                <option value="@AuditActions.Import">Import</option>
+                <option value="@AuditActions.Received">Received</option>
+                <option value="@AuditActions.AddedToStock">AddedToStock</option>
+                <option value="@AuditActions.Scrapped">Scrapped</option>
+            </select>
+        </div>
+        <div class="col-6 col-xl-2">
+            <label class="form-label">Kullanici</label>
+            <input asp-for="Filter.UserName" class="form-control" placeholder="Sistem Yoneticisi" />
+        </div>
+        <div class="col-6 col-xl-1">
+            <label class="form-label">Rol</label>
+            <input asp-for="Filter.Role" class="form-control" placeholder="Admin" />
+        </div>
+        <div class="col-6 col-xl-1">
+            <label class="form-label">Basari</label>
+            <select asp-for="Filter.Success" class="form-select">
+                <option value="">Tum</option>
+                <option value="true">Basarili</option>
+                <option value="false">Basarisiz</option>
+            </select>
+        </div>
+        <div class="col-6 col-xl-1">
+            <label class="form-label">Boyut</label>
+            <select asp-for="Filter.PageSize" class="form-select">
+                <option value="20">20</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+            </select>
+        </div>
+        <div class="col-6 col-xl-2">
+            <label class="form-label">Tarih Baslangic</label>
+            <input asp-for="Filter.DateFrom" type="date" class="form-control" />
+        </div>
+        <div class="col-6 col-xl-2">
+            <label class="form-label">Tarih Bitis</label>
+            <input asp-for="Filter.DateTo" type="date" class="form-control" />
+        </div>
+        <div class="col-12 d-flex gap-2">
+            <button type="submit" class="btn btn-dark">Filtrele</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">Temizle</a>
+        </div>
+    </form>
+</section>
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Audit Kayitlari</h3>
+            <p>@Model.Logs.TotalCount kayit bulundu.</p>
+        </div>
+    </div>
+
+    @if (!Model.Logs.Items.Any())
+    {
+        <partial name="Components/_EmptyState" model="emptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Tarih</th>
+                        <th>Entity</th>
+                        <th>Action</th>
+                        <th>Kullanici</th>
+                        <th>Rol</th>
+                        <th>Basari</th>
+                        <th>Ozet</th>
+                        <th>Detay</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var log in Model.Logs.Items)
+                    {
+                        var badge = new StatusBadgeModel
+                        {
+                            Text = log.Success ? "Basarili" : "Basarisiz",
+                            Variant = log.Success ? StatusBadgeVariant.Active : StatusBadgeVariant.Deleted
+                        };
+
+                        <tr>
+                            <td>@log.TimestampUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                            <td>@log.EntityName</td>
+                            <td>@log.Action</td>
+                            <td>@log.UserName</td>
+                            <td>@log.Role</td>
+                            <td><partial name="Components/_StatusBadge" model="badge" /></td>
+                            <td class="text-wrap">@log.Summary</td>
+                            <td>
+                                <a asp-action="Detail" asp-route-id="@log.Id" class="btn btn-outline-secondary btn-sm">Audit</a>
+                                @if (!string.IsNullOrWhiteSpace(log.DetailUrl))
+                                {
+                                    <a href="@log.DetailUrl" class="btn btn-outline-dark btn-sm">Kayit</a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.Logs.TotalPages > 1)
+        {
+            <nav class="mt-4" aria-label="Audit pagination">
+                <ul class="pagination mb-0">
+                    @for (var pageNumber = 1; pageNumber <= Model.Logs.TotalPages; pageNumber++)
+                    {
+                        <li class="page-item @(pageNumber == Model.Logs.Page ? "active" : string.Empty)">
+                            <a class="page-link"
+                               asp-action="Index"
+                               asp-route-SearchTerm="@Model.Filter.SearchTerm"
+                               asp-route-EntityName="@Model.Filter.EntityName"
+                               asp-route-Action="@Model.Filter.Action"
+                               asp-route-UserName="@Model.Filter.UserName"
+                               asp-route-Role="@Model.Filter.Role"
+                               asp-route-Success="@Model.Filter.Success"
+                               asp-route-DateFrom="@(Model.Filter.DateFrom?.ToString("yyyy-MM-dd"))"
+                               asp-route-DateTo="@(Model.Filter.DateTo?.ToString("yyyy-MM-dd"))"
+                               asp-route-Page="@pageNumber"
+                               asp-route-PageSize="@Model.Filter.PageSize">@pageNumber</a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        }
+    }
+</section>

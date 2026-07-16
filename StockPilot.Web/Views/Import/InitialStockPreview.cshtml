@@ -1,0 +1,94 @@
+@using StockPilot.Application.Imports.Enums
+@model StockPilot.Web.Models.Imports.ImportPreviewViewModel
+@{
+    ViewData["Title"] = "Stok Import Preview";
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Excel Ice Aktarma", Controller = "Import", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Stok Preview", IsActive = true }
+        ]
+    };
+    var canExecute = Model.Preview.ErrorRows == 0 || !Model.Options.StopOnFirstError;
+    var statCards = new[]
+    {
+        new StatCardModel { Icon = "bi bi-table", Title = "Toplam Satir", Value = Model.Preview.TotalRows.ToString(), Description = "Islenen toplam satir", Color = "primary" },
+        new StatCardModel { Icon = "bi bi-check-circle", Title = "Gecerli", Value = Model.Preview.ValidRows.ToString(), Description = "Direkt islenebilir satir", Color = "success" },
+        new StatCardModel { Icon = "bi bi-exclamation-circle", Title = "Warning", Value = Model.Preview.WarningRows.ToString(), Description = "Tarih benzeri dikkat satirlari", Color = "warning" },
+        new StatCardModel { Icon = "bi bi-x-circle", Title = "Hatali", Value = Model.Preview.ErrorRows.ToString(), Description = "Importu bloklayan satir", Color = "danger" }
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+
+<section class="module-hero section-shell">
+    <div class="module-hero-bar">
+        <div class="module-hero-copy">
+            <span class="section-kicker">StockPilot ERP</span>
+            <h2 class="module-title">Stok Import Preview</h2>
+            <p class="module-text">@Model.Preview.FileName dosyasi icin hareket on izlemesi olusturuldu.</p>
+        </div>
+    </div>
+</section>
+
+<section class="row g-3 mb-4">
+    @foreach (var card in statCards)
+    {
+        <div class="col-12 col-md-6 col-xl-3">
+            <partial name="Components/_StatCard" model="card" />
+        </div>
+    }
+</section>
+
+<section class="panel-card module-panel">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Satir</th>
+                    <th>Durum</th>
+                    <th>Kimlik</th>
+                    <th>Mesajlar</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model.Preview.Rows)
+                {
+                    var badge = new StatusBadgeModel
+                    {
+                        Variant = row.Status == ImportRowStatus.Error
+                            ? StatusBadgeVariant.Deleted
+                            : row.Status == ImportRowStatus.Warning
+                                ? StatusBadgeVariant.Passive
+                                : StatusBadgeVariant.Active,
+                        Text = row.Status.ToString()
+                    };
+                    <tr>
+                        <td>@row.RowNumber</td>
+                        <td>
+                            <partial name="Components/_StatusBadge" model="badge" />
+                        </td>
+                        <td>@row.Identifier</td>
+                        <td>@string.Join(" | ", row.Messages)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <form asp-action="ExecuteInitialStock" method="post" class="mt-4">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="importToken" value="@Model.Preview.ImportToken" />
+        <input type="hidden" asp-for="Options.StopOnFirstError" />
+        <input type="hidden" asp-for="Options.DryRun" />
+        <div class="product-form-actions">
+            <button type="submit" class="btn btn-primary" @(canExecute ? null : "disabled") data-loading-text="Ice aktariliyor...">
+                <i class="bi bi-upload"></i>
+                <span>Ice Aktar</span>
+            </button>
+            <a asp-action="InitialStock" class="btn btn-outline-secondary">Iptal</a>
+        </div>
+    </form>
+</section>

@@ -1,0 +1,203 @@
+@model StockPilot.Web.Models.Orders.OrderIndexViewModel
+@{
+    ViewData["Title"] = "Siparisler";
+    var filter = Model.Filter ?? new StockPilot.Application.Orders.Dtos.OrderFilterDto();
+    var pageSize = filter.PageSize <= 0 ? 10 : filter.PageSize;
+    var successMessage = TempData["SuccessMessage"] as string;
+    var errorMessage = TempData["ErrorMessage"] as string;
+    var infoMessage = TempData["InfoMessage"] as string;
+    var hasFilters = !string.IsNullOrWhiteSpace(filter.SearchTerm) || !string.IsNullOrWhiteSpace(filter.Status) || filter.DateFrom.HasValue || filter.DateTo.HasValue;
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Siparisler",
+        Description = "Musteri siparislerini listeleyin ve yeni siparis kayitlari olusturun.",
+        PrimaryButtonText = "Yeni Siparis",
+        PrimaryButtonLink = Url.Action("Create") ?? string.Empty
+    };
+
+    var toolbar = new DataTableToolbarModel
+    {
+        FormAction = Url.Action("Index") ?? string.Empty,
+        SearchTerm = filter.SearchTerm ?? string.Empty,
+        SearchPlaceholder = "Siparis no veya musteri ara...",
+        PageSize = pageSize
+    };
+
+    var emptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-bag-check",
+        Title = hasFilters ? "Filtrelerinize uygun siparis bulunamadi." : "Henuz siparis olusturulmadi.",
+        Description = hasFilters
+            ? "Arama ve filtre secimlerinizi degistirerek tekrar deneyin."
+            : "Olusturulan siparisler bu alanda siralanacaktir.",
+        ActionText = hasFilters ? "Filtreleri Temizle" : "Yeni Siparis",
+        ActionLink = hasFilters ? Url.Action("Index") : Url.Action("Create")
+    };
+}
+
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+@if (!string.IsNullOrWhiteSpace(infoMessage))
+{
+    <div class="alert alert-info admin-alert mb-4" role="alert">
+        <i class="bi bi-info-circle-fill"></i>
+        <span>@infoMessage</span>
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(successMessage))
+{
+    <div class="alert alert-success admin-alert mb-4" role="alert">
+        <i class="bi bi-check-circle-fill"></i>
+        <span>@successMessage</span>
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-danger admin-alert mb-4" role="alert">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>@errorMessage</span>
+    </div>
+}
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Siparis Listesi</h3>
+            <p>Taslak siparisleri arayin, filtreleyin ve detaylarini inceleyin.</p>
+        </div>
+        <span class="panel-tag">@Model.Orders.TotalCount kayit</span>
+    </div>
+
+    <partial name="Components/_DataTableToolbar" model="toolbar" />
+
+    <form method="get" action="@Url.Action("Index")" class="row g-3 mt-1 mb-4">
+        <input type="hidden" name="SearchTerm" value="@filter.SearchTerm" />
+        <div class="col-xl-3 col-md-6">
+            <select name="Status" class="form-select product-select">
+                @if (string.IsNullOrWhiteSpace(filter.Status))
+                {
+                    <option value="" selected>Tum Durumlar</option>
+                }
+                else
+                {
+                    <option value="">Tum Durumlar</option>
+                }
+                @foreach (var status in Model.Statuses)
+                {
+                    if (string.Equals(filter.Status, status.Value, StringComparison.OrdinalIgnoreCase))
+                    {
+                        <option value="@status.Value" selected>@status.Text</option>
+                    }
+                    else
+                    {
+                        <option value="@status.Value">@status.Text</option>
+                    }
+                }
+            </select>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <input type="date" name="DateFrom" value="@filter.DateFrom?.ToString("yyyy-MM-dd")" class="form-control admin-input" />
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <input type="date" name="DateTo" value="@filter.DateTo?.ToString("yyyy-MM-dd")" class="form-control admin-input" />
+        </div>
+        <div class="col-xl-3 col-md-6 d-flex gap-2">
+            <input type="hidden" name="PageSize" value="@pageSize" />
+            <button type="submit" class="btn btn-outline-secondary flex-fill" data-loading-text="Filtreleniyor...">Ek Filtreleri Uygula</button>
+            <a asp-action="Index" class="btn btn-outline-dark">Temizle</a>
+        </div>
+    </form>
+
+    @if (!Model.Orders.Items.Any())
+    {
+        <partial name="Components/_EmptyState" model="emptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Siparis No</th>
+                        <th>Musteri</th>
+                        <th>Durum</th>
+                        <th>Kalem Sayisi</th>
+                        <th>Toplam</th>
+                        <th>Olusturulma</th>
+                        <th>Detay</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Orders.Items)
+                    {
+                        var statusBadge = new StatusBadgeModel
+                        {
+                            Variant = string.Equals(item.Status, "Draft", StringComparison.OrdinalIgnoreCase)
+                                ? StatusBadgeVariant.Passive
+                                : string.Equals(item.Status, "Cancelled", StringComparison.OrdinalIgnoreCase)
+                                    ? StatusBadgeVariant.Deleted
+                                : StatusBadgeVariant.Active,
+                            Text = item.StatusDisplayName
+                        };
+
+                        <tr>
+                            <td><strong>@item.OrderNo</strong></td>
+                            <td>@item.CustomerName</td>
+                            <td>
+                                <partial name="Components/_StatusBadge" model="statusBadge" />
+                            </td>
+                            <td>@item.ItemCount</td>
+                            <td class="currency-cell">@item.TotalAmount.ToString("N2") TL</td>
+                            <td class="date-cell">@item.CreatedDate.ToString("dd.MM.yyyy HH:mm")</td>
+                            <td>
+                                <div class="dropdown">
+                                    <button class="btn btn-outline-secondary btn-sm table-action-trigger" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Siparis aksiyonlari">
+                                        <i class="bi bi-three-dots"></i>
+                                    </button>
+                                    <div class="dropdown-menu dropdown-menu-end table-action-menu">
+                                        <a asp-action="Detail" asp-route-id="@item.Id" class="dropdown-item">
+                                            <i class="bi bi-eye"></i>
+                                            <span>Detay</span>
+                                        </a>
+                                        @if (string.Equals(item.Status, "Draft", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <a asp-action="Edit" asp-route-id="@item.Id" class="dropdown-item">
+                                                <i class="bi bi-pencil-square"></i>
+                                                <span>Duzenle</span>
+                                            </a>
+                                        }
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.Orders.TotalPages > 1)
+        {
+            <nav aria-label="Siparis sayfalama" class="pagination-wrap">
+                <ul class="pagination mb-0">
+                    @for (var i = 1; i <= Model.Orders.TotalPages; i++)
+                    {
+                        <li class="page-item @(i == Model.Orders.Page ? "active" : string.Empty)">
+                            <a class="page-link" asp-action="Index"
+                               asp-route-SearchTerm="@filter.SearchTerm"
+                               asp-route-Status="@filter.Status"
+                               asp-route-DateFrom="@filter.DateFrom?.ToString("yyyy-MM-dd")"
+                               asp-route-DateTo="@filter.DateTo?.ToString("yyyy-MM-dd")"
+                               asp-route-Page="@i"
+                               asp-route-PageSize="@pageSize">
+                                @i
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        }
+    }
+</section>

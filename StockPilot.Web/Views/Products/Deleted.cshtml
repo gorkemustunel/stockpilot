@@ -1,0 +1,222 @@
+@model StockPilot.Web.Models.Products.ProductDeletedViewModel
+@{
+    ViewData["Title"] = "Silinen Urunler";
+    var filter = Model.Filter ?? new StockPilot.Application.Products.Dtos.ProductFilterDto();
+    var pageSize = filter.PageSize <= 0 ? 10 : filter.PageSize;
+    var successMessage = TempData["SuccessMessage"] as string;
+    var errorMessage = TempData["ErrorMessage"] as string;
+    var hasFilters = !string.IsNullOrWhiteSpace(filter.SearchTerm) || filter.CategoryId.HasValue || filter.BrandId.HasValue || filter.SupplierId.HasValue;
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Silinen Urunler",
+        Description = "Silinen urunleri inceleyin ve uygun kayitlari geri alin.",
+        Actions =
+        [
+            new PageHeaderActionModel
+            {
+                Text = "Aktif Urunlere Don",
+                Link = Url.Action("Index") ?? string.Empty,
+                Icon = "bi bi-arrow-left-circle",
+                ButtonClass = "btn btn-outline-secondary module-action-btn"
+            }
+        ]
+    };
+
+    var toolbar = new DataTableToolbarModel
+    {
+        FormAction = Url.Action("Deleted") ?? string.Empty,
+        SearchTerm = filter.SearchTerm ?? string.Empty,
+        SearchPlaceholder = "SKU, barkod veya urun adi ara...",
+        PageSize = pageSize
+    };
+
+    var emptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-archive",
+        Title = hasFilters ? "Filtrelerinize uygun silinmis urun bulunamadi." : "Henuz silinmis urun bulunmuyor.",
+        Description = hasFilters
+            ? "Arama veya filtre secimlerinizi degistirerek tekrar deneyin."
+            : "Geri alinabilecek bir urun kaydi su an icin bulunamadi."
+    };
+}
+
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+@if (!string.IsNullOrWhiteSpace(successMessage))
+{
+    <div class="alert alert-success admin-alert mb-4" role="alert">
+        <i class="bi bi-check-circle-fill"></i>
+        <span>@successMessage</span>
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-danger admin-alert mb-4" role="alert">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>@errorMessage</span>
+    </div>
+}
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Silinen Urun Listesi</h3>
+            <p>Geri alma islemleri icin arsivlenmis urun kayitlari.</p>
+        </div>
+        <span class="panel-tag">@Model.Products.TotalCount kayit</span>
+    </div>
+
+    <partial name="Components/_DataTableToolbar" model="toolbar" />
+
+    <form method="get" action="@Url.Action("Deleted")" class="row g-3 mt-1 mb-4">
+        <input type="hidden" name="SearchTerm" value="@filter.SearchTerm" />
+        <div class="col-xl-3 col-md-6">
+            <select name="CategoryId" class="form-select product-select">
+                <option value="">Tum Kategoriler</option>
+                @foreach (var category in Model.Categories)
+                {
+                    if (filter.CategoryId?.ToString() == category.Value)
+                    {
+                        <option value="@category.Value" selected>@category.Text</option>
+                    }
+                    else
+                    {
+                        <option value="@category.Value">@category.Text</option>
+                    }
+                }
+            </select>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <select name="BrandId" class="form-select product-select">
+                <option value="">Tum Markalar</option>
+                @foreach (var brand in Model.Brands)
+                {
+                    if (filter.BrandId?.ToString() == brand.Value)
+                    {
+                        <option value="@brand.Value" selected>@brand.Text</option>
+                    }
+                    else
+                    {
+                        <option value="@brand.Value">@brand.Text</option>
+                    }
+                }
+            </select>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <select name="SupplierId" class="form-select product-select">
+                <option value="">Tum Tedarikciler</option>
+                @foreach (var supplier in Model.Suppliers)
+                {
+                    if (filter.SupplierId?.ToString() == supplier.Value)
+                    {
+                        <option value="@supplier.Value" selected>@supplier.Text</option>
+                    }
+                    else
+                    {
+                        <option value="@supplier.Value">@supplier.Text</option>
+                    }
+                }
+            </select>
+        </div>
+        <div class="col-xl-3 col-md-6 d-flex gap-2">
+            <input type="hidden" name="PageSize" value="@pageSize" />
+            <button type="submit" class="btn btn-outline-secondary flex-fill">Filtreleri Uygula</button>
+            <a asp-action="Deleted" class="btn btn-outline-dark">Temizle</a>
+        </div>
+    </form>
+
+    @if (!Model.Products.Items.Any())
+    {
+        <partial name="Components/_EmptyState" model="emptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle product-table mb-0">
+                <thead>
+                    <tr>
+                        <th>Urun</th>
+                        <th>SKU</th>
+                        <th>Barkod</th>
+                        <th>Kategori</th>
+                        <th>Marka</th>
+                        <th>Tedarikci</th>
+                        <th>Silinme / Guncellenme Tarihi</th>
+                        <th>Islemler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Products.Items)
+                    {
+                        var restoreModal = new ConfirmModalModel
+                        {
+                            Id = $"restore-product-{item.Id}",
+                            Title = "Urunu Geri Al",
+                            Message = "Bu urunu geri almak istediginize emin misiniz?",
+                            ConfirmText = "Geri Al",
+                            ConfirmButtonClass = "btn btn-success",
+                            FormAction = Url.Action("Restore") ?? string.Empty,
+                            HiddenInputs = new Dictionary<string, string>
+                            {
+                                ["id"] = item.Id.ToString()
+                            }
+                        };
+
+                        var deletedBadge = new StatusBadgeModel
+                        {
+                            Variant = StatusBadgeVariant.Deleted
+                        };
+
+                        <tr>
+                            <td>
+                                <div class="product-name-cell">
+                                    <strong>@item.Name</strong>
+                                    <small>@(item.UpdatedDate?.ToString("dd.MM.yyyy HH:mm") ?? item.CreatedDate.ToString("dd.MM.yyyy HH:mm"))</small>
+                                </div>
+                            </td>
+                            <td><strong>@item.SKU</strong></td>
+                            <td>@(string.IsNullOrWhiteSpace(item.Barcode) ? "-" : item.Barcode)</td>
+                            <td>@item.CategoryName</td>
+                            <td>@item.BrandName</td>
+                            <td>@item.SupplierName</td>
+                            <td>
+                                <div class="d-flex flex-column gap-1">
+                                    <span>@(item.UpdatedDate?.ToString("dd.MM.yyyy HH:mm") ?? "-")</span>
+                                    <partial name="Components/_StatusBadge" model="deletedBadge" />
+                                </div>
+                            </td>
+                            <td>
+                                <button type="button" class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#@restoreModal.Id">Geri Al</button>
+                                <partial name="Components/_ConfirmModal" model="restoreModal" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.Products.TotalPages > 1)
+        {
+            <nav aria-label="Silinen urun sayfalama" class="pagination-wrap">
+                <ul class="pagination mb-0">
+                    @for (var i = 1; i <= Model.Products.TotalPages; i++)
+                    {
+                        <li class="page-item @(i == Model.Products.Page ? "active" : string.Empty)">
+                            <a class="page-link" asp-action="Deleted"
+                               asp-route-SearchTerm="@filter.SearchTerm"
+                               asp-route-CategoryId="@filter.CategoryId"
+                               asp-route-BrandId="@filter.BrandId"
+                               asp-route-SupplierId="@filter.SupplierId"
+                               asp-route-Page="@i"
+                               asp-route-PageSize="@pageSize">
+                                @i
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        }
+    }
+</section>

@@ -1,0 +1,28 @@
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Erisim Engellendi";
+}
+
+<div class="auth-shell">
+    <section class="auth-form-panel auth-form-panel-full">
+        <div class="auth-card text-center access-card">
+            <div class="auth-card-header">
+                <span class="section-kicker">Yetki Uyarisi</span>
+                <h2>Bu sayfaya erisim yetkiniz yok.</h2>
+                <p>Gormeye calistiginiz ekran mevcut rolunuz icin yetkilendirilmemis. Dashboard'a donebilir veya farkli bir hesapla cikis yapabilirsiniz.</p>
+            </div>
+
+            <div class="access-icon">
+                <i class="bi bi-shield-lock"></i>
+            </div>
+
+            <div class="d-flex justify-content-center gap-2 flex-wrap">
+                <a asp-controller="Home" asp-action="Index" class="btn btn-dark px-4">Dashboard'a Don</a>
+                <form asp-controller="Account" asp-action="Logout" method="post" class="logout-form">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-outline-secondary px-4">Cikis Yap</button>
+                </form>
+            </div>
+        </div>
+    </section>
+</div>

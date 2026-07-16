@@ -1,0 +1,140 @@
+@model StockPilot.Web.Models.Account.LoginViewModel
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Giris";
+    var returnUrl = ViewData["ReturnUrl"]?.ToString();
+    var errors = ViewData.ModelState.Values.SelectMany(x => x.Errors).Select(x => x.ErrorMessage).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+}
+
+<div class="auth-shell">
+    <section class="auth-brand-panel">
+        <div class="auth-brand-wrap">
+            <div class="auth-brand-badge">
+                <span>SP</span>
+            </div>
+            <span class="section-kicker text-white-50">StockPilot ERP</span>
+            <h1>Depo ve siparis operasyonlarinizi tek merkezden yonetin.</h1>
+            <p>Kurumsal depo, iade ve siparis yonetimi icin guvenli giris alani. Yetkili kullanici bilgileriniz ile sisteme erisebilirsiniz.</p>
+
+            <div class="auth-feature-list">
+                <div class="auth-feature-item">
+                    <i class="bi bi-shield-check"></i>
+                    <span>Guvenli kimlik dogrulama altyapisi</span>
+                </div>
+                <div class="auth-feature-item">
+                    <i class="bi bi-diagram-3"></i>
+                    <span>Rol bazli erisim kurgusu</span>
+                </div>
+                <div class="auth-feature-item">
+                    <i class="bi bi-box-seam"></i>
+                    <span>ERP odakli operasyon paneli</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="auth-form-panel">
+        <div class="auth-card">
+            <div class="auth-card-header">
+                <span class="section-kicker">Kullanici Girisi</span>
+                <h2>StockPilot hesabiniza girin</h2>
+                <p>Kullanici adiniz veya e-posta adresiniz ile guvenli giris yapabilirsiniz.</p>
+            </div>
+
+            <form asp-action="Login" method="post" class="auth-form" data-loading-form="true">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+
+                @if (errors.Count > 0)
+                {
+                    <div class="auth-alert auth-alert-danger" role="alert">
+                        <div class="auth-alert-icon">
+                            <i class="bi bi-exclamation-octagon"></i>
+                        </div>
+                        <div>
+                            <strong>Giris basarisiz</strong>
+                            <p>@errors.First()</p>
+                        </div>
+                    </div>
+                }
+
+                <div>
+                    <label asp-for="UserNameOrEmail" class="form-label"></label>
+                    <input asp-for="UserNameOrEmail" class="form-control auth-input" placeholder="admin veya admin@stockpilot.local" />
+                    <span asp-validation-for="UserNameOrEmail" class="text-danger small"></span>
+                </div>
+
+                <div>
+                    <label asp-for="Password" class="form-label"></label>
+                    <input asp-for="Password" class="form-control auth-input" placeholder="Sifrenizi girin" />
+                    <span asp-validation-for="Password" class="text-danger small"></span>
+                </div>
+
+                <div class="form-check auth-check">
+                    <input asp-for="RememberMe" class="form-check-input" />
+                    <label asp-for="RememberMe" class="form-check-label"></label>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100 auth-submit" data-loading-text="Giris yapiliyor...">Giris Yap</button>
+            </form>
+
+            <div class="auth-demo-box">
+                <button type="button" class="auth-demo-toggle" data-demo-toggle="demoAccountsPanel" aria-expanded="false">
+                    <span class="auth-demo-header mb-0">
+                        <i class="bi bi-person-badge"></i>
+                        <strong>Demo Kullanici Hesaplari</strong>
+                    </span>
+                    <i class="bi bi-chevron-down"></i>
+                </button>
+                <div class="auth-demo-panel" id="demoAccountsPanel">
+                    <div class="table-responsive">
+                        <table class="table auth-demo-table mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Kullanici</th>
+                                    <th>Rol</th>
+                                    <th>Sifre</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>admin</td>
+                                    <td>Admin</td>
+                                    <td>Admin123*</td>
+                                </tr>
+                                <tr>
+                                    <td>warehouse</td>
+                                    <td>Warehouse</td>
+                                    <td>Warehouse123*</td>
+                                </tr>
+                                <tr>
+                                    <td>sales</td>
+                                    <td>Sales</td>
+                                    <td>Sales123*</td>
+                                </tr>
+                                <tr>
+                                    <td>accounting</td>
+                                    <td>Accounting</td>
+                                    <td>Accounting123*</td>
+                                </tr>
+                                <tr>
+                                    <td>manager</td>
+                                    <td>Manager</td>
+                                    <td>Manager123*</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="auth-footer-note">
+                Yetkiniz yoksa sistem yoneticiniz ile iletisime gecin.
+            </div>
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

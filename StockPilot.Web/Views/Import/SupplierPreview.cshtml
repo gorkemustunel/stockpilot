@@ -1,0 +1,120 @@
+@using StockPilot.Application.Imports.Enums
+@model StockPilot.Web.Models.Imports.ImportPreviewViewModel
+@{
+    ViewData["Title"] = "Tedarikci Import Preview";
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Excel Ice Aktarma", Controller = "Import", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Tedarikci Preview", IsActive = true }
+        ]
+    };
+    var canExecute = Model.Preview.ErrorRows == 0 || !Model.Options.StopOnFirstError;
+    var updatableRows = Model.Preview.Rows.Count(x => x.Messages.Any(m => m.Contains("guncellenecek", StringComparison.OrdinalIgnoreCase)));
+    var skippedRows = Model.Preview.Rows.Count(x => x.Status == ImportRowStatus.Skipped);
+    var statCards = new[]
+    {
+        new StatCardModel { Icon = "bi bi-table", Title = "Toplam Satir", Value = Model.Preview.TotalRows.ToString(), Description = "Islenen toplam satir", Color = "primary" },
+        new StatCardModel { Icon = "bi bi-check-circle", Title = "Gecerli", Value = Model.Preview.ValidRows.ToString(), Description = "Direkt islenebilir satir", Color = "success" },
+        new StatCardModel { Icon = "bi bi-arrow-repeat", Title = "Guncellenecek", Value = updatableRows.ToString(), Description = "Mevcut kayitlarla eslesenler", Color = "info" },
+        new StatCardModel { Icon = "bi bi-skip-forward", Title = "Atlanacak", Value = skippedRows.ToString(), Description = "Duplicate veya no-op satirlar", Color = "warning" },
+        new StatCardModel { Icon = "bi bi-x-circle", Title = "Hatali", Value = Model.Preview.ErrorRows.ToString(), Description = "Importu bloklayan satir", Color = "danger" }
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+
+<section class="module-hero section-shell">
+    <div class="module-hero-bar">
+        <div class="module-hero-copy">
+            <span class="section-kicker">StockPilot ERP</span>
+            <h2 class="module-title">Tedarikci Import Preview</h2>
+            <p class="module-text">@Model.Preview.FileName dosyasi parse edildi. Ilk 100 satir asagida gosteriliyor.</p>
+        </div>
+        <div class="module-action-group">
+            <a asp-action="Supplier" class="btn btn-outline-secondary module-action-btn">
+                <i class="bi bi-arrow-left"></i>
+                <span>Dosyayi Degistir</span>
+            </a>
+        </div>
+    </div>
+</section>
+
+<section class="row g-3 mb-4">
+    @foreach (var card in statCards)
+    {
+        <div class="col-12 col-md-6 col-xl">
+            <partial name="Components/_StatCard" model="card" />
+        </div>
+    }
+</section>
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Satir Sonuclari</h3>
+            <p>Duplicate, silinmis kayit ve e-posta format hatalarini burada gorup import karari verebilirsiniz.</p>
+        </div>
+        <span class="panel-tag">@Model.Preview.Rows.Count gosterim</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Satir</th>
+                    <th>Durum</th>
+                    <th>Firma Adi</th>
+                    <th>Yetkili</th>
+                    <th>Telefon</th>
+                    <th>E-posta</th>
+                    <th>Vergi No</th>
+                    <th>Mesaj</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model.Preview.Rows)
+                {
+                    var badge = new StatusBadgeModel
+                    {
+                        Variant = row.Status == ImportRowStatus.Error
+                            ? StatusBadgeVariant.Deleted
+                            : row.Status == ImportRowStatus.Skipped || row.Status == ImportRowStatus.Warning
+                                ? StatusBadgeVariant.Passive
+                                : StatusBadgeVariant.Active,
+                        Text = row.Status.ToString()
+                    };
+                    var parts = row.Identifier.Split(" | ", StringSplitOptions.None);
+                    <tr>
+                        <td>@row.RowNumber</td>
+                        <td><partial name="Components/_StatusBadge" model="badge" /></td>
+                        <td>@row.Identifier</td>
+                        <td>@(parts.Length > 1 ? parts[1] : "-")</td>
+                        <td>@(parts.Length > 2 ? parts[2] : "-")</td>
+                        <td>@(parts.Length > 3 ? parts[3] : "-")</td>
+                        <td>@(parts.Length > 4 ? parts[4] : "-")</td>
+                        <td>@string.Join(" | ", row.Messages)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <form asp-action="ExecuteSupplier" method="post" class="mt-4">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="importToken" value="@Model.Preview.ImportToken" />
+        <input type="hidden" asp-for="Options.UpdateExisting" />
+        <input type="hidden" asp-for="Options.SkipDuplicates" />
+        <input type="hidden" asp-for="Options.StopOnFirstError" />
+        <input type="hidden" asp-for="Options.DryRun" />
+        <div class="product-form-actions">
+            <button type="submit" class="btn btn-primary" @(canExecute ? null : "disabled") data-loading-text="Ice aktariliyor...">
+                <i class="bi bi-upload"></i>
+                <span>Ice Aktar</span>
+            </button>
+            <a asp-action="Supplier" class="btn btn-outline-secondary">Iptal</a>
+        </div>
+    </form>
+</section>

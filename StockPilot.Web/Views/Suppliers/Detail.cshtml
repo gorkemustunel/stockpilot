@@ -1,0 +1,191 @@
+@model StockPilot.Application.Suppliers.Dtos.SupplierDetailDto
+@{
+    ViewData["Title"] = "Tedarikci Detay";
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Tedarikciler", Controller = "Suppliers", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Detay", IsActive = true }
+        ]
+    };
+
+    var descriptionParts = new List<string>();
+    if (!string.IsNullOrWhiteSpace(Model.ContactName))
+    {
+        descriptionParts.Add($"Yetkili: {Model.ContactName}");
+    }
+
+    if (!string.IsNullOrWhiteSpace(Model.Phone))
+    {
+        descriptionParts.Add($"Telefon: {Model.Phone}");
+    }
+
+    if (!string.IsNullOrWhiteSpace(Model.Email))
+    {
+        descriptionParts.Add($"E-posta: {Model.Email}");
+    }
+
+    if (!string.IsNullOrWhiteSpace(Model.TaxNumber))
+    {
+        descriptionParts.Add($"Vergi No: {Model.TaxNumber}");
+    }
+
+    if (!string.IsNullOrWhiteSpace(Model.Address))
+    {
+        descriptionParts.Add($"Adres: {Model.Address}");
+    }
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = Model.CompanyName,
+        Description = descriptionParts.Count == 0
+            ? "Bu tedarikci icin detay bilgi girilmemis."
+            : string.Join(" | ", descriptionParts)
+    };
+
+    var supplierStatusBadge = new StatusBadgeModel
+    {
+        Variant = Model.IsActive ? StatusBadgeVariant.Active : StatusBadgeVariant.Passive,
+        AdditionalClass = "category-state-badge"
+    };
+
+    var statCards = new[]
+    {
+        new StatCardModel
+        {
+            Icon = "bi bi-box-seam",
+            Title = "Toplam Urun",
+            Value = Model.ProductCount.ToString(),
+            Description = "Bu tedarikciye bagli urun adedi.",
+            Color = "primary"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-calendar-event",
+            Title = "Olusturulma",
+            Value = Model.CreatedDate.ToString("dd.MM.yyyy"),
+            Description = $"{Model.CreatedDate:HH:mm} itibariyla olusturuldu.",
+            Color = "info"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-arrow-repeat",
+            Title = "Son Guncelleme",
+            Value = Model.UpdatedDate?.ToString("dd.MM.yyyy HH:mm") ?? "Henuz guncellenmedi",
+            Description = "En son degisiklik bilgisi.",
+            Color = "warning"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-shield-check",
+            Title = "Durum",
+            Value = Model.IsActive ? "Aktif" : "Pasif",
+            Description = "Tedarikci kayit kullanim durumu.",
+            Color = "success"
+        }
+    };
+
+    var emptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-inboxes",
+        Title = "Bu tedarikciye ait urun bulunmuyor.",
+        Description = "Bagli urunler olusturuldugunda bu tabloda listelenecek."
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+
+<section class="category-detail-shell">
+    <partial name="Components/_PageHeader" model="pageHeader" />
+    <div class="category-detail-state">
+        <partial name="Components/_StatusBadge" model="supplierStatusBadge" />
+    </div>
+</section>
+
+<section class="panel-card module-panel supplier-summary-panel mb-4">
+    <div class="supplier-summary-grid">
+        <div>
+            <span class="section-kicker">Yetkili Kisi</span>
+            <strong>@(string.IsNullOrWhiteSpace(Model.ContactName) ? "-" : Model.ContactName)</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Telefon</span>
+            <strong>@(string.IsNullOrWhiteSpace(Model.Phone) ? "-" : Model.Phone)</strong>
+        </div>
+        <div>
+            <span class="section-kicker">E-posta</span>
+            <strong>@(string.IsNullOrWhiteSpace(Model.Email) ? "-" : Model.Email)</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Vergi No</span>
+            <strong>@(string.IsNullOrWhiteSpace(Model.TaxNumber) ? "-" : Model.TaxNumber)</strong>
+        </div>
+        <div class="supplier-summary-address">
+            <span class="section-kicker">Adres</span>
+            <strong>@(string.IsNullOrWhiteSpace(Model.Address) ? "-" : Model.Address)</strong>
+        </div>
+    </div>
+</section>
+
+<section class="row g-4 mb-4 entity-overview-row">
+    @foreach (var statCard in statCards)
+    {
+        <div class="col-xl-3 col-md-6">
+            <partial name="Components/_StatCard" model="statCard" />
+        </div>
+    }
+</section>
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Bu Tedarikciye Ait Urunler</h3>
+            <p>Tedarikci kapsaminda tanimli urunlerin ozet listesi.</p>
+        </div>
+        <span class="panel-tag">@Model.ProductCount urun</span>
+    </div>
+
+    @if (!Model.Products.Any())
+    {
+        <partial name="Components/_EmptyState" model="emptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>SKU</th>
+                        <th>Urun</th>
+                        <th>Kategori</th>
+                        <th>Marka</th>
+                        <th>Satis Fiyati</th>
+                        <th>Durum</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var product in Model.Products)
+                    {
+                        var productStatusBadge = new StatusBadgeModel
+                        {
+                            Variant = product.IsActive ? StatusBadgeVariant.Active : StatusBadgeVariant.Passive
+                        };
+
+                        <tr>
+                            <td><strong>@product.SKU</strong></td>
+                            <td>@product.Name</td>
+                            <td>@product.Category</td>
+                            <td>@product.Brand</td>
+                            <td>@product.SalePrice.ToString("N2") TL</td>
+                            <td>
+                                <partial name="Components/_StatusBadge" model="productStatusBadge" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

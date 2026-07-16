@@ -1,0 +1,23 @@
+@model StatusBadgeModel
+@{
+    var text = Model.Text;
+    var cssClass = "badge-neutral";
+
+    switch (Model.Variant)
+    {
+        case StatusBadgeVariant.Active:
+            text ??= "Aktif";
+            cssClass = "badge-success";
+            break;
+        case StatusBadgeVariant.Passive:
+            text ??= "Pasif";
+            cssClass = "badge-warning";
+            break;
+        case StatusBadgeVariant.Deleted:
+            text ??= "Silinmis";
+            cssClass = "badge-danger";
+            break;
+    }
+}
+
+<span class="badge-soft sp-badge @cssClass @Model.AdditionalClass">@text</span>

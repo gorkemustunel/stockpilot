@@ -1,0 +1,246 @@
+@model StockPilot.Web.Models.PurchaseOrders.PurchaseOrderIndexViewModel
+@using StockPilot.Application.PurchaseOrders
+@using StockPilot.Application.PurchaseOrders.Dtos
+@using StockPilot.Domain.Enums
+@{
+    ViewData["Title"] = "Satin Alma Siparisleri";
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Satin Alma Siparisleri",
+        Description = "Tedarikci siparislerini, durum akisini ve mal kabul surecini buradan yonetin.",
+        PrimaryButtonText = "Yeni Satin Alma",
+        PrimaryButtonLink = Url.Action("Create") ?? string.Empty,
+        PrimaryButtonIcon = "bi bi-plus-circle"
+    };
+
+    var emptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-receipt",
+        Title = Model.Filter.SearchTerm is not null || Model.Filter.SupplierId.HasValue || Model.Filter.WarehouseId.HasValue || Model.Filter.Status.HasValue || Model.Filter.DateFrom.HasValue || Model.Filter.DateTo.HasValue
+            ? "Filtrelerinize uygun satin alma siparisi bulunamadi."
+            : "Henuz satin alma siparisi eklenmedi.",
+        Description = Model.Filter.SearchTerm is not null || Model.Filter.SupplierId.HasValue || Model.Filter.WarehouseId.HasValue || Model.Filter.Status.HasValue || Model.Filter.DateFrom.HasValue || Model.Filter.DateTo.HasValue
+            ? "Filtreleri duzenleyerek farkli kayitlari goruntuleyebilirsiniz."
+            : "Ilk satin alma siparisinizi olusturarak tedarik surecini izlemeye baslayin.",
+        ActionText = "Yeni Satin Alma",
+        ActionLink = Url.Action("Create")
+    };
+
+    StatCardModel Card(string title, int value, string icon, string color, string description) => new()
+    {
+        Title = title,
+        Value = value.ToString(),
+        Icon = icon,
+        Color = color,
+        Description = description
+    };
+
+    var kpiCards = new[]
+    {
+        Card("Toplam Siparis", Model.Dashboard.TotalPurchaseOrders, "bi bi-stack", "primary", "Toplam satin alma kaydi."),
+        Card("Taslak", Model.Dashboard.DraftCount, "bi bi-file-earmark-text", "warning", "Duzenlenebilir kayitlar."),
+        Card("Onaylandi", Model.Dashboard.ApprovedCount, "bi bi-patch-check", "info", "Onay bekleyen tedarik akislari."),
+        Card("Siparis Verildi", Model.Dashboard.OrderedCount, "bi bi-truck", "primary", "Teslim bekleyen siparisler."),
+        Card("Teslim Alindi", Model.Dashboard.ReceivedCount, "bi bi-box-arrow-in-down", "success", "Stogu islenen siparisler."),
+        Card("Tamamlandi", Model.Dashboard.CompletedCount, "bi bi-check2-circle", "success", "Kapanan satin alma siparisleri."),
+        Card("Iptal", Model.Dashboard.CancelledCount, "bi bi-x-octagon", "warning", "Ilerletilemeyen kayitlar.")
+    };
+}
+
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+@if (TempData["SuccessMessage"] is string successMessage && !string.IsNullOrWhiteSpace(successMessage))
+{
+    <div class="alert alert-success admin-alert mb-4" role="alert">
+        <i class="bi bi-check-circle-fill"></i>
+        <span>@successMessage</span>
+    </div>
+}
+
+@if (TempData["ErrorMessage"] is string errorMessage && !string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-danger admin-alert mb-4" role="alert">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>@errorMessage</span>
+    </div>
+}
+
+@if (TempData["InfoMessage"] is string infoMessage && !string.IsNullOrWhiteSpace(infoMessage))
+{
+    <div class="alert alert-info admin-alert mb-4" role="alert">
+        <i class="bi bi-info-circle-fill"></i>
+        <span>@infoMessage</span>
+    </div>
+}
+
+<section class="row g-4 mb-4">
+    @foreach (var card in kpiCards)
+    {
+        <div class="col-xxl col-xl-3 col-md-6">
+            <partial name="Components/_StatCard" model="card" />
+        </div>
+    }
+</section>
+
+<section class="panel-card module-panel mb-4">
+    <form method="get" class="product-create-form">
+        <div class="row g-3">
+            <div class="col-xl-4 col-lg-6">
+                <label class="form-label" for="SearchTerm">Arama</label>
+                <input id="SearchTerm" name="SearchTerm" value="@Model.Filter.SearchTerm" class="form-control admin-input" placeholder="PO no, tedarikci, depo veya urun ara" />
+            </div>
+            <div class="col-xl-2 col-lg-6">
+                <label class="form-label" for="SupplierId">Tedarikci</label>
+                <select id="SupplierId" name="SupplierId" class="form-select admin-input">
+                    <option value="">Tum tedarikciler</option>
+                    @foreach (var supplier in Model.Suppliers)
+                    {
+                        <option value="@supplier.Value" selected="@(Model.Filter.SupplierId?.ToString() == supplier.Value ? "selected" : null)">@supplier.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-xl-2 col-lg-6">
+                <label class="form-label" for="WarehouseId">Depo</label>
+                <select id="WarehouseId" name="WarehouseId" class="form-select admin-input">
+                    <option value="">Tum depolar</option>
+                    @foreach (var warehouse in Model.Warehouses)
+                    {
+                        <option value="@warehouse.Value" selected="@(Model.Filter.WarehouseId?.ToString() == warehouse.Value ? "selected" : null)">@warehouse.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-xl-2 col-lg-6">
+                <label class="form-label" for="Status">Durum</label>
+                <select id="Status" name="Status" class="form-select admin-input">
+                    <option value="">Tum durumlar</option>
+                    @foreach (var status in Model.StatusOptions)
+                    {
+                        <option value="@status.Value" selected="@(Model.Filter.Status?.ToString() == status.Value ? "selected" : null)">@status.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-xl-2 col-lg-6">
+                <label class="form-label" for="PageSize">Sayfa Boyutu</label>
+                <select id="PageSize" name="PageSize" class="form-select admin-input">
+                    @foreach (var pageSize in new[] { 10, 20, 50, 100 })
+                    {
+                        <option value="@pageSize" selected="@(Model.Filter.PageSize == pageSize ? "selected" : null)">@pageSize</option>
+                    }
+                </select>
+            </div>
+            <div class="col-xl-2 col-lg-6">
+                <label class="form-label" for="DateFrom">Tarih Baslangic</label>
+                <input id="DateFrom" name="DateFrom" type="date" value="@Model.Filter.DateFrom?.ToString("yyyy-MM-dd")" class="form-control admin-input" />
+            </div>
+            <div class="col-xl-2 col-lg-6">
+                <label class="form-label" for="DateTo">Tarih Bitis</label>
+                <input id="DateTo" name="DateTo" type="date" value="@Model.Filter.DateTo?.ToString("yyyy-MM-dd")" class="form-control admin-input" />
+            </div>
+        </div>
+        <div class="product-form-actions mt-3">
+            <button type="submit" class="btn btn-dark px-4">
+                <i class="bi bi-search"></i>
+                <span>Filtrele</span>
+            </button>
+            <a asp-action="Index" class="btn btn-outline-secondary px-4">Temizle</a>
+        </div>
+    </form>
+</section>
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Satin Alma Listesi</h3>
+            <p>Durum, kalem sayisi ve tutarlari tek ekranda takip edin.</p>
+        </div>
+        <span class="panel-tag">@Model.PurchaseOrders.TotalCount kayit</span>
+    </div>
+
+    @if (!Model.PurchaseOrders.Items.Any())
+    {
+        <partial name="Components/_EmptyState" model="emptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Siparis No</th>
+                        <th>Tedarikci</th>
+                        <th>Depo</th>
+                        <th>Kalem Sayisi</th>
+                        <th>Toplam Tutar</th>
+                        <th>Durum</th>
+                        <th>Olusturma Tarihi</th>
+                        <th>Islemler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var purchaseOrder in Model.PurchaseOrders.Items)
+                    {
+                        var parsedStatus = PurchaseOrderStatusWorkflow.ParseCode(purchaseOrder.Status) ?? PurchaseOrderStatus.Draft;
+                        var badge = new StatusBadgeModel
+                        {
+                            Text = PurchaseOrderStatusWorkflow.GetDisplayName(parsedStatus),
+                            Variant = parsedStatus switch
+                            {
+                                PurchaseOrderStatus.Draft => StatusBadgeVariant.Passive,
+                                PurchaseOrderStatus.Cancelled => StatusBadgeVariant.Deleted,
+                                _ => StatusBadgeVariant.Active
+                            },
+                            AdditionalClass = $"purchase-status-badge purchase-status-{parsedStatus.ToString().ToLowerInvariant()}"
+                        };
+                        <tr>
+                            <td>
+                                <strong>@purchaseOrder.PurchaseOrderNumber</strong>
+                                <div class="text-muted small">@purchaseOrder.OrderDate.ToString("dd.MM.yyyy")</div>
+                            </td>
+                            <td>@purchaseOrder.SupplierName</td>
+                            <td>@purchaseOrder.WarehouseName</td>
+                            <td>@purchaseOrder.ItemCount</td>
+                            <td>@purchaseOrder.TotalAmount.ToString("N2") TL</td>
+                            <td><partial name="Components/_StatusBadge" model="badge" /></td>
+                            <td>@purchaseOrder.CreatedDate.ToString("dd.MM.yyyy HH:mm")</td>
+                            <td>
+                                <div class="d-flex gap-2">
+                                    <a asp-action="Detail" asp-route-id="@purchaseOrder.Id" class="btn btn-sm btn-outline-secondary">Detay</a>
+                                    @if (PurchaseOrderStatusWorkflow.CanEdit(parsedStatus))
+                                    {
+                                        <a asp-action="Edit" asp-route-id="@purchaseOrder.Id" class="btn btn-sm btn-outline-dark">Duzenle</a>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.PurchaseOrders.TotalPages > 1)
+        {
+            <nav class="pagination-wrap" aria-label="Sayfalama">
+                <ul class="pagination">
+                    @for (var pageNumber = 1; pageNumber <= Model.PurchaseOrders.TotalPages; pageNumber++)
+                    {
+                        <li class="page-item @(pageNumber == Model.PurchaseOrders.Page ? "active" : string.Empty)">
+                            <a class="page-link"
+                               asp-action="Index"
+                               asp-route-SearchTerm="@Model.Filter.SearchTerm"
+                               asp-route-SupplierId="@Model.Filter.SupplierId"
+                               asp-route-WarehouseId="@Model.Filter.WarehouseId"
+                               asp-route-Status="@Model.Filter.Status"
+                               asp-route-DateFrom="@Model.Filter.DateFrom?.ToString("yyyy-MM-dd")"
+                               asp-route-DateTo="@Model.Filter.DateTo?.ToString("yyyy-MM-dd")"
+                               asp-route-Page="@pageNumber"
+                               asp-route-PageSize="@Model.Filter.PageSize">
+                                @pageNumber
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        }
+    }
+</section>

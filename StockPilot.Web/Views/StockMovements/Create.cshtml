@@ -1,0 +1,152 @@
+@model StockPilot.Web.Models.StockMovements.StockMovementCreateViewModel
+@{
+    ViewData["Title"] = "Yeni Stok Hareketi";
+    var infoMessage = Model.InfoMessage;
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Yeni Stok Hareketi",
+        Description = "Stok giris ve cikislarini guvenli bir hareket kaydi olarak olusturun.",
+        Actions =
+        [
+            new PageHeaderActionModel
+            {
+                Text = "Geri Don",
+                Link = Url.Action("Index") ?? string.Empty,
+                Icon = "bi bi-arrow-left",
+                ButtonClass = "btn btn-outline-secondary module-action-btn"
+            }
+        ]
+    };
+}
+
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Hareket Bilgileri</h3>
+            <p>Secilen urun ve depo icin stok etkisini otomatik yansitan yeni bir hareket kaydi olusturun.</p>
+        </div>
+        <span class="panel-tag">Yeni kayit</span>
+    </div>
+
+    <div class="alert alert-info admin-alert mb-4" role="alert">
+        <i class="bi bi-info-circle-fill"></i>
+        <span>Duzeltme haricindeki stok hareketleri kaydedildiginde otomatik uygulanir. Duzeltme hareketleri onay surecine gider.</span>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(infoMessage))
+    {
+        <div class="alert alert-warning admin-alert mb-4" role="alert">
+            <i class="bi bi-exclamation-circle-fill"></i>
+            <span>@infoMessage</span>
+        </div>
+    }
+
+    <form asp-action="Create" method="post" class="product-create-form" novalidate>
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger admin-alert validation-summary @(ViewData.ModelState.IsValid ? "d-none" : string.Empty)" role="alert"></div>
+
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <label asp-for="Movement.ProductId" class="form-label">Urun</label>
+                <select asp-for="Movement.ProductId" asp-items="Model.Products" class="form-select admin-input">
+                    <option value="">Urun secin</option>
+                </select>
+                <span asp-validation-for="Movement.ProductId" class="text-danger field-validation"></span>
+            </div>
+            <div class="col-lg-6">
+                <label asp-for="Movement.WarehouseId" class="form-label">Depo</label>
+                <select asp-for="Movement.WarehouseId" asp-items="Model.Warehouses" class="form-select admin-input">
+                    <option value="">Depo secin</option>
+                </select>
+                <span asp-validation-for="Movement.WarehouseId" class="text-danger field-validation"></span>
+            </div>
+            <div class="col-lg-4">
+                <label asp-for="Movement.MovementType" class="form-label">Hareket Turu</label>
+                <select asp-for="Movement.MovementType" asp-items="Model.MovementTypes" class="form-select admin-input" id="movementTypeSelect">
+                    <option value="">Hareket turu secin</option>
+                </select>
+                <span asp-validation-for="Movement.MovementType" class="text-danger field-validation"></span>
+            </div>
+            <div class="col-lg-4" id="quantityField">
+                <label asp-for="Movement.Quantity" class="form-label">Miktar</label>
+                <input asp-for="Movement.Quantity" type="number" min="1" class="form-control admin-input" />
+                <span asp-validation-for="Movement.Quantity" class="text-danger field-validation"></span>
+            </div>
+            <div class="col-lg-4 d-none" id="targetQuantityField">
+                <label asp-for="Movement.TargetQuantity" class="form-label">Hedef Stok Miktari</label>
+                <input asp-for="Movement.TargetQuantity" type="number" min="0" class="form-control admin-input" />
+                <span asp-validation-for="Movement.TargetQuantity" class="text-danger field-validation"></span>
+            </div>
+            <div class="col-lg-4">
+                <label asp-for="Movement.MovementDate" class="form-label">Hareket Tarihi</label>
+                <input asp-for="Movement.MovementDate" type="datetime-local" value="@Model.Movement.MovementDate?.ToString("yyyy-MM-ddTHH:mm")" class="form-control admin-input" />
+                <span asp-validation-for="Movement.MovementDate" class="text-danger field-validation"></span>
+            </div>
+            <div class="col-lg-6">
+                <label asp-for="Movement.ReferenceNo" class="form-label">Referans No</label>
+                <input asp-for="Movement.ReferenceNo" class="form-control admin-input" placeholder="Orn: MAN-IRS-2401" />
+                <span asp-validation-for="Movement.ReferenceNo" class="text-danger field-validation"></span>
+            </div>
+            <div class="col-12">
+                <label asp-for="Movement.Description" class="form-label">Aciklama</label>
+                <textarea asp-for="Movement.Description" class="form-control admin-input admin-textarea" rows="5" placeholder="Hareket ile ilgili aciklama girin"></textarea>
+                <span asp-validation-for="Movement.Description" class="text-danger field-validation"></span>
+            </div>
+            <div class="col-12 d-none" id="adjustmentInfoBox">
+                <div class="alert alert-info admin-alert mb-0" role="alert">
+                    <i class="bi bi-sliders"></i>
+                    <span>Duzeltme hareketinde girdiginiz deger, onaylandiginda olusmasini istediginiz gercek stok miktaridir.</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="product-form-actions">
+            <button type="submit" class="btn btn-dark px-4">
+                <i class="bi bi-check2-circle"></i>
+                <span>Kaydet</span>
+            </button>
+            <a asp-action="Index" class="btn btn-outline-secondary px-4">Iptal</a>
+        </div>
+    </form>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (() => {
+            const movementTypeSelect = document.getElementById('movementTypeSelect');
+            const quantityField = document.getElementById('quantityField');
+            const quantityInput = document.getElementById('Movement_Quantity');
+            const targetField = document.getElementById('targetQuantityField');
+            const targetInput = document.getElementById('Movement_TargetQuantity');
+            const adjustmentInfoBox = document.getElementById('adjustmentInfoBox');
+
+            function syncMovementFields() {
+                const isAdjustment = movementTypeSelect?.value === 'Adjustment';
+
+                quantityField?.classList.toggle('d-none', isAdjustment);
+                targetField?.classList.toggle('d-none', !isAdjustment);
+                adjustmentInfoBox?.classList.toggle('d-none', !isAdjustment);
+
+                if (quantityInput) {
+                    quantityInput.disabled = isAdjustment;
+                    if (isAdjustment) {
+                        quantityInput.value = '0';
+                    }
+                }
+
+                if (targetInput) {
+                    targetInput.disabled = !isAdjustment;
+                    if (!isAdjustment) {
+                        targetInput.value = '';
+                    }
+                }
+            }
+
+            movementTypeSelect?.addEventListener('change', syncMovementFields);
+            syncMovementFields();
+        })();
+    </script>
+}

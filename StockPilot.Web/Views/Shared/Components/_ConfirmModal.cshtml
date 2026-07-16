@@ -1,0 +1,29 @@
+@model ConfirmModalModel
+
+<div class="modal fade" id="@Model.Id" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content sp-confirm-modal">
+            <div class="modal-header border-0 pb-0">
+                <div class="sp-confirm-modal-titlewrap">
+                    <span class="sp-confirm-modal-icon"><i class="bi bi-shield-exclamation"></i></span>
+                    <h5 class="modal-title">@Model.Title</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body pt-3">
+                <p class="mb-0">@Model.Message</p>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-outline-secondary sp-btn-secondary" data-bs-dismiss="modal">@Model.CancelText</button>
+                <form method="post" action="@Model.FormAction" class="d-inline" data-loading-form="true">
+                    @Html.AntiForgeryToken()
+                    @foreach (var hiddenInput in Model.HiddenInputs)
+                    {
+                        <input type="hidden" name="@hiddenInput.Key" value="@hiddenInput.Value" />
+                    }
+                    <button type="submit" class="@Model.ConfirmButtonClass" data-loading-text="Isleniyor...">@Model.ConfirmText</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

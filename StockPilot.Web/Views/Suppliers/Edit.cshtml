@@ -1,0 +1,94 @@
+@model StockPilot.Application.Suppliers.Dtos.UpdateSupplierDto
+@{
+    ViewData["Title"] = "Tedarikci Duzenle";
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Tedarikci Duzenle",
+        Description = "Tedarikci bilgilerini guncelleyin.",
+        Actions =
+        [
+            new PageHeaderActionModel
+            {
+                Text = "Geri Don",
+                Link = Url.Action("Index") ?? string.Empty,
+                Icon = "bi bi-arrow-left",
+                ButtonClass = "btn btn-outline-secondary module-action-btn"
+            }
+        ]
+    };
+}
+
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Tedarikci Bilgileri</h3>
+            <p>Mevcut tedarikci kaydinin detay ve durum bilgisini guncelleyin.</p>
+        </div>
+        <span class="panel-tag">Duzenleme</span>
+    </div>
+
+    <form asp-action="Edit" method="post" class="product-create-form" novalidate>
+        @Html.AntiForgeryToken()
+        <input asp-for="Id" type="hidden" />
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger admin-alert validation-summary @(ViewData.ModelState.IsValid ? "d-none" : string.Empty)" role="alert"></div>
+
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <label asp-for="CompanyName" class="form-label">Firma Adi</label>
+                <input asp-for="CompanyName" class="form-control admin-input" placeholder="Orn: Orion Lojistik" />
+                <span asp-validation-for="CompanyName" class="text-danger field-validation"></span>
+            </div>
+            <div class="col-lg-6">
+                <label asp-for="ContactName" class="form-label">Yetkili Kisi</label>
+                <input asp-for="ContactName" class="form-control admin-input" placeholder="Yetkili kisi adini girin" />
+                <span asp-validation-for="ContactName" class="text-danger field-validation"></span>
+            </div>
+            <div class="col-lg-4 col-md-6">
+                <label asp-for="Phone" class="form-label">Telefon</label>
+                <input asp-for="Phone" class="form-control admin-input" placeholder="Telefon numarasi" />
+                <span asp-validation-for="Phone" class="text-danger field-validation"></span>
+            </div>
+            <div class="col-lg-4 col-md-6">
+                <label asp-for="Email" class="form-label">E-posta</label>
+                <input asp-for="Email" class="form-control admin-input" placeholder="ornek@firma.com" />
+                <span asp-validation-for="Email" class="text-danger field-validation"></span>
+            </div>
+            <div class="col-lg-4 col-md-6">
+                <label asp-for="TaxNumber" class="form-label">Vergi No</label>
+                <input asp-for="TaxNumber" class="form-control admin-input" placeholder="Vergi numarasi" />
+                <span asp-validation-for="TaxNumber" class="text-danger field-validation"></span>
+            </div>
+            <div class="col-12">
+                <label asp-for="Address" class="form-label">Adres</label>
+                <textarea asp-for="Address" class="form-control admin-input admin-textarea" rows="5" placeholder="Tedarikci adresini girin"></textarea>
+                <span asp-validation-for="Address" class="text-danger field-validation"></span>
+            </div>
+            <div class="col-12">
+                <div class="product-toggle-card">
+                    <div>
+                        <h4>Kayit Durumu</h4>
+                        <p>Tedarikcinin aktif olarak kullanilip kullanilmayacagini belirleyin.</p>
+                    </div>
+                    <div class="form-check form-switch product-status-switch">
+                        <input asp-for="IsActive" class="form-check-input" />
+                        <label asp-for="IsActive" class="form-check-label">Aktif tedarikci</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="product-form-actions">
+            <button type="submit" class="btn btn-dark px-4">
+                <i class="bi bi-check2-circle"></i>
+                <span>Guncelle</span>
+            </button>
+            <a asp-action="Index" class="btn btn-outline-secondary px-4">Iptal</a>
+        </div>
+    </form>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

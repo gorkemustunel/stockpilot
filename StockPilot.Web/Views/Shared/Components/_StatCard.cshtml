@@ -1,0 +1,10 @@
+@model StatCardModel
+
+<article class="panel-card stat-card stat-card-@Model.Color">
+    <div class="stat-card-top">
+        <span class="stat-card-icon"><i class="@Model.Icon"></i></span>
+        <small>@Model.Title</small>
+    </div>
+    <strong class="stat-card-value">@Model.Value</strong>
+    <p>@Model.Description</p>
+</article>

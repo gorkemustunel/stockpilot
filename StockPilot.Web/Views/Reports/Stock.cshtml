@@ -1,0 +1,110 @@
+@model StockPilot.Web.Models.Reports.ReportPageViewModel<StockPilot.Application.Reports.Dtos.StockReportRowDto>
+@{
+    var filter = Model.Report.Filter;
+    var pageHeader = new PageHeaderModel
+    {
+        Title = Model.Title,
+        Description = Model.Description,
+        PrimaryButtonText = "Excel'e Aktar",
+        PrimaryButtonLink = Url.Action(Model.ExportActionName, "Reports", new
+        {
+            filter.SearchTerm,
+            filter.WarehouseId,
+            filter.ProductId,
+            filter.CategoryId,
+            filter.BrandId,
+            filter.SupplierId,
+            filter.IsCritical,
+            filter.PageSize
+        }) ?? string.Empty,
+        PrimaryButtonIcon = "bi bi-file-earmark-excel"
+    };
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Raporlar", Controller = "Reports", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Stok Raporu", IsActive = true }
+        ]
+    };
+    var emptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-boxes",
+        Title = "Filtrelerinize uygun stok kaydi bulunamadi.",
+        Description = "Depo veya urun filtrelerini guncelleyerek tekrar deneyin."
+    };
+    var cards = new[]
+    {
+        new StatCardModel { Icon = "bi bi-list-ul", Title = "Kayit Sayisi", Value = Model.Report.Summary.TotalRecords.ToString("N0"), Description = "Filtrelenmis stok kayitlari", Color = "primary" },
+        new StatCardModel { Icon = "bi bi-box-seam", Title = "Toplam Miktar", Value = Model.Report.Summary.TotalQuantity.ToString("N0"), Description = "Tum stok miktari", Color = "info" },
+        new StatCardModel { Icon = "bi bi-cash-stack", Title = "Stok Degeri", Value = Model.Report.Summary.TotalAmount.ToString("N2") + " TL", Description = "Alis fiyatina gore stok degeri", Color = "success" },
+        new StatCardModel { Icon = "bi bi-exclamation-triangle", Title = "Kritik Kayit", Value = Model.Report.Summary.SecondaryMetricValue.ToString("N0"), Description = "Esik altinda kalan stoklar", Color = "warning" }
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+<partial name="Components/_PageHeader" model="pageHeader" />
+@await Html.PartialAsync("_ReportAlerts")
+<section class="row g-4 mb-4">
+    @foreach (var card in cards)
+    {
+        <div class="col-12 col-md-6 col-xl-3">
+            <partial name="Components/_StatCard" model="card" />
+        </div>
+    }
+</section>
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div><h3>Stok Listeleme</h3><p>Depo ve urun bazli stok durumunu karsilastirin.</p></div>
+        <span class="panel-tag">@Model.Report.Data.TotalCount kayit</span>
+    </div>
+    <form method="get" asp-action="@Model.ActionName" class="row g-3 mb-4">
+        <div class="col-12 col-xl-3"><input class="form-control" type="search" name="SearchTerm" value="@filter.SearchTerm" placeholder="SKU veya urun ara..." /></div>
+        <div class="col-6 col-xl-2"><select class="form-select" name="WarehouseId" asp-items="Model.Warehouses"><option value="">Tum Depolar</option></select></div>
+        <div class="col-6 col-xl-3"><select class="form-select" name="ProductId" asp-items="Model.Products"><option value="">Tum Urunler</option></select></div>
+        <div class="col-6 col-xl-2"><select class="form-select" name="CategoryId" asp-items="Model.Categories"><option value="">Tum Kategoriler</option></select></div>
+        <div class="col-6 col-xl-2"><select class="form-select" name="BrandId" asp-items="Model.Brands"><option value="">Tum Markalar</option></select></div>
+        <div class="col-6 col-xl-3"><select class="form-select" name="SupplierId" asp-items="Model.Suppliers"><option value="">Tum Tedarikciler</option></select></div>
+        <div class="col-6 col-xl-2">
+            <select class="form-select" name="IsCritical">
+                @if (filter.IsCritical is null) { <option value="" selected>Tum Durumlar</option> } else { <option value="">Tum Durumlar</option> }
+                @if (filter.IsCritical == true) { <option value="true" selected>Sadece Kritik</option> } else { <option value="true">Sadece Kritik</option> }
+                @if (filter.IsCritical == false) { <option value="false" selected>Kritik Disi</option> } else { <option value="false">Kritik Disi</option> }
+            </select>
+        </div>
+        <div class="col-6 col-xl-2">
+            <select class="form-select" name="PageSize">
+                @foreach (var size in new[] { 25, 50, 100 })
+                {
+                    if (filter.PageSize == size) { <option value="@size" selected>@size / sayfa</option> }
+                    else { <option value="@size">@size / sayfa</option> }
+                }
+            </select>
+        </div>
+        <div class="col-12 col-xl-2"><button class="btn btn-dark w-100" type="submit">Uygula</button></div>
+    </form>
+    @if (!Model.Report.Data.Items.Any())
+    {
+        <partial name="Components/_EmptyState" model="emptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle mb-0">
+                <thead><tr><th>SKU</th><th>Urun</th><th>Kategori</th><th>Marka</th><th>Tedarikci</th><th>Depo</th><th>Miktar</th><th>Kritik Seviye</th><th>Stok Degeri</th><th>Durum</th>@if (Model.CanSeeStockDetails){<th>Detay</th>}</tr></thead>
+                <tbody>
+                @foreach (var item in Model.Report.Data.Items)
+                {
+                    var badge = new StatusBadgeModel { Text = item.IsCritical ? "Kritik" : "Normal", Variant = item.IsCritical ? StatusBadgeVariant.Passive : StatusBadgeVariant.Active };
+                    <tr>
+                        <td><strong>@item.SKU</strong></td><td>@item.ProductName</td><td>@item.CategoryName</td><td>@item.BrandName</td><td>@item.SupplierName</td><td>@item.WarehouseName</td><td>@item.Quantity</td><td>@item.CriticalStockLevel</td><td>@item.StockValue.ToString("N2") TL</td><td><partial name="Components/_StatusBadge" model="badge" /></td>
+                        @if (Model.CanSeeStockDetails){<td><a asp-controller="Stocks" asp-action="Detail" asp-route-id="@item.StockId" class="btn btn-outline-secondary btn-sm">Detay</a></td>}
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        @await Html.PartialAsync("_ReportPagination", Model)
+    }
+</section>

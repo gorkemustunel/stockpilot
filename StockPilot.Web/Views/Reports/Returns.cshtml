@@ -1,0 +1,74 @@
+@model StockPilot.Web.Models.Reports.ReportPageViewModel<StockPilot.Application.Reports.Dtos.ReturnReportRowDto>
+@{
+    var filter = Model.Report.Filter;
+    var pageHeader = new PageHeaderModel
+    {
+        Title = Model.Title,
+        Description = Model.Description,
+        PrimaryButtonText = "Excel'e Aktar",
+        PrimaryButtonLink = Url.Action(Model.ExportActionName, "Reports", new { filter.SearchTerm, filter.DateFrom, filter.DateTo, ReturnStatus = filter.ReturnStatus?.ToString(), filter.ProductId, filter.PageSize }) ?? string.Empty,
+        PrimaryButtonIcon = "bi bi-file-earmark-excel"
+    };
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Raporlar", Controller = "Reports", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Iade Raporu", IsActive = true }
+        ]
+    };
+    var emptyState = new EmptyStateModel { Icon = "bi bi-arrow-counterclockwise", Title = "Filtrelerinize uygun iade kaydi bulunamadi.", Description = "Durum veya urun filtrelerini guncelleyerek tekrar deneyin." };
+}
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+<partial name="Components/_PageHeader" model="pageHeader" />
+@await Html.PartialAsync("_ReportAlerts")
+<section class="row g-4 mb-4">
+    <div class="col-12 col-md-3"><partial name="Components/_StatCard" model='new StatCardModel { Icon = "bi bi-list-ul", Title = "Toplam Iade", Value = Model.Report.Summary.TotalRecords.ToString("N0"), Description = "Filtrelenmis iade kayitlari", Color = "primary" }' /></div>
+    <div class="col-12 col-md-3"><partial name="Components/_StatCard" model='new StatCardModel { Icon = "bi bi-box-seam", Title = "Toplam Miktar", Value = Model.Report.Summary.TotalQuantity.ToString("N0"), Description = "Iade edilen toplam adet", Color = "info" }' /></div>
+    <div class="col-12 col-md-3"><partial name="Components/_StatCard" model='new StatCardModel { Icon = "bi bi-hourglass-split", Title = "Bekleyen Iade", Value = Model.Report.Summary.SecondaryMetricValue.ToString("N0"), Description = "Beklemede veya onayli olanlar", Color = "warning" }' /></div>
+    <div class="col-12 col-md-3"><partial name="Components/_StatCard" model='new StatCardModel { Icon = "bi bi-box-arrow-in-down", Title = "Stoga Alinan", Value = Model.Report.Summary.TotalAmount.ToString("N0"), Description = "Geri stoga donen toplam miktar", Color = "success" }' /></div>
+</section>
+<section class="panel-card module-panel">
+    <div class="panel-header"><div><h3>Iade Listeleme</h3><p>Iade durumlarini ve siparis kaynaklarini takip edin.</p></div><span class="panel-tag">@Model.Report.Data.TotalCount kayit</span></div>
+    <form method="get" asp-action="@Model.ActionName" class="row g-3 mb-4">
+        <div class="col-12 col-xl-3"><input class="form-control" type="search" name="SearchTerm" value="@filter.SearchTerm" placeholder="Iade no, siparis no veya musteri..." /></div>
+        <div class="col-6 col-xl-2"><input class="form-control" type="date" name="DateFrom" value="@filter.DateFrom?.ToString("yyyy-MM-dd")" /></div>
+        <div class="col-6 col-xl-2"><input class="form-control" type="date" name="DateTo" value="@filter.DateTo?.ToString("yyyy-MM-dd")" /></div>
+        <div class="col-6 col-xl-2"><select class="form-select" name="ReturnStatus" asp-items="Model.ReturnStatuses"><option value="">Tum Durumlar</option></select></div>
+        <div class="col-6 col-xl-3"><select class="form-select" name="ProductId" asp-items="Model.Products"><option value="">Tum Urunler</option></select></div>
+        <div class="col-6 col-xl-2"><select class="form-select" name="PageSize">@foreach (var size in new[] { 25, 50, 100 }) { if (filter.PageSize == size) { <option value="@size" selected>@size / sayfa</option> } else { <option value="@size">@size / sayfa</option> } }</select></div>
+        <div class="col-12 col-xl-2"><button class="btn btn-dark w-100" type="submit">Uygula</button></div>
+    </form>
+    @if (!Model.Report.Data.Items.Any())
+    {
+        <partial name="Components/_EmptyState" model="emptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle mb-0">
+                <thead><tr><th>Iade No</th><th>Siparis No</th><th>Musteri</th><th>Durum</th><th>Kalem</th><th>Toplam Miktar</th><th>Tarih</th>@if (Model.CanSeeReturnDetails){<th>Detay</th>}</tr></thead>
+                <tbody>
+                @foreach (var item in Model.Report.Data.Items)
+                {
+                    var badge = new StatusBadgeModel { Text = item.Status, Variant = ResolveReturnVariant(item.Status) };
+                    <tr>
+                        <td><strong>@item.ReturnNo</strong></td><td>@item.OrderNumber</td><td>@item.CustomerName</td><td><partial name="Components/_StatusBadge" model="badge" /></td><td>@item.ItemCount</td><td>@item.TotalQuantity</td><td>@item.CreatedDate.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                        @if (Model.CanSeeReturnDetails){<td><a asp-controller="Returns" asp-action="Detail" asp-route-id="@item.ReturnHeaderId" class="btn btn-outline-secondary btn-sm">Detay</a></td>}
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        @await Html.PartialAsync("_ReportPagination", Model)
+    }
+</section>
+@functions {
+    private static StatusBadgeVariant ResolveReturnVariant(string status) => status switch
+    {
+        "Reddedildi" or "Hurdaya Ayrildi" => StatusBadgeVariant.Deleted,
+        "Beklemede" => StatusBadgeVariant.Passive,
+        _ => StatusBadgeVariant.Active
+    };
+}

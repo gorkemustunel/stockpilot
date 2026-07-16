@@ -1,0 +1,79 @@
+@model StockPilot.Web.Models.Imports.ImportUploadViewModel
+@{
+    ViewData["Title"] = "Stok Excel Ice Aktarma";
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Excel Ice Aktarma", Controller = "Import", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Stok Import", IsActive = true }
+        ]
+    };
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Baslangic Stok / Stok Girisi Import",
+        Description = "Stok miktarlari yalnizca hareket tabanli olarak sisteme alinacaktir.",
+        Actions =
+        [
+            new PageHeaderActionModel
+            {
+                Text = "Sablon Indir",
+                Link = Url.Action("DownloadInitialStockTemplate") ?? string.Empty,
+                Icon = "bi bi-download",
+                ButtonClass = "btn btn-outline-secondary module-action-btn"
+            }
+        ]
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Stok Import Dosyasi</h3>
+            <p>In modu mevcut stoga ekler, Adjustment modu hedef miktara getirir.</p>
+        </div>
+        <span class="panel-tag">InitialStocks</span>
+    </div>
+
+    <form asp-action="PreviewInitialStock" method="post" enctype="multipart/form-data" novalidate data-loading-form="true">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger admin-alert validation-summary @(ViewData.ModelState.IsValid ? "d-none" : string.Empty)" role="alert"></div>
+
+        <div class="row g-4">
+            <div class="col-12">
+                <label asp-for="File" class="form-label">Excel Dosyasi</label>
+                <input asp-for="File" type="file" accept=".xlsx" class="form-control admin-input" />
+                <span asp-validation-for="File" class="text-danger field-validation"></span>
+            </div>
+
+            <div class="col-md-3">
+                <div class="form-check form-switch">
+                    <input asp-for="Options.StopOnFirstError" class="form-check-input" />
+                    <label asp-for="Options.StopOnFirstError" class="form-check-label">Ilk hatada dur</label>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="form-check form-switch">
+                    <input asp-for="Options.DryRun" class="form-check-input" />
+                    <label asp-for="Options.DryRun" class="form-check-label">Dry run</label>
+                </div>
+            </div>
+        </div>
+
+        <div class="product-form-actions mt-4">
+            <button type="submit" class="btn btn-primary" data-loading-text="Preview hazirlaniyor...">
+                <i class="bi bi-eye"></i>
+                <span>On Izleme Yap</span>
+            </button>
+            <a asp-action="Index" class="btn btn-outline-secondary">Vazgec</a>
+        </div>
+    </form>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

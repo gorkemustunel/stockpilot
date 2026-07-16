@@ -1,0 +1,15 @@
+@model EmptyStateModel
+
+<div class="empty-state section-shell sp-empty-state">
+    <div class="empty-state-icon sp-empty-state-icon">
+        <i class="@Model.Icon"></i>
+    </div>
+    <div class="empty-state-copy">
+        <h3 class="empty-state-title">@Model.Title</h3>
+        <p>@Model.Description</p>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.ActionText) && !string.IsNullOrWhiteSpace(Model.ActionLink))
+    {
+        <a href="@Model.ActionLink" class="btn btn-primary empty-state-action">@Model.ActionText</a>
+    }
+</div>

@@ -1,0 +1,279 @@
+@model StockPilot.Application.Notifications.Dtos.NotificationDetailDto
+@using StockPilot.Domain.Enums
+@using StockPilot.Infrastructure.Helpers
+@{
+    ViewData["Title"] = "Bildirim Detayi";
+
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items = new[]
+        {
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Bildirimler", Controller = "Notifications", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Detay", IsActive = true }
+        }
+    };
+
+    var header = new PageHeaderModel
+    {
+        Title = Model.Title,
+        Description = Model.Message,
+        PrimaryButtonText = string.IsNullOrWhiteSpace(Model.RelatedEntityUrl) ? null : "Ilgili Kayda Git",
+        PrimaryButtonLink = string.IsNullOrWhiteSpace(Model.RelatedEntityUrl) ? null : Model.RelatedEntityUrl,
+        PrimaryButtonIcon = "bi bi-box-arrow-up-right"
+    };
+
+    var statusBadge = new StatusBadgeModel
+    {
+        Text = NotificationDisplayHelper.GetStatusDisplayName(Model.Status),
+        Variant = Model.Status switch
+        {
+            NotificationStatus.Read => StatusBadgeVariant.Active,
+            NotificationStatus.Archived => StatusBadgeVariant.Deleted,
+            NotificationStatus.Expired => StatusBadgeVariant.Passive,
+            _ => StatusBadgeVariant.Passive
+        }
+    };
+
+    var typeBadge = new StatusBadgeModel
+    {
+        Text = NotificationDisplayHelper.GetTypeDisplayName(Model.Type),
+        Variant = StatusBadgeVariant.Active
+    };
+
+    var priorityBadge = new StatusBadgeModel
+    {
+        Text = NotificationDisplayHelper.GetPriorityDisplayName(Model.Priority),
+        Variant = Model.Priority switch
+        {
+            NotificationPriority.Critical => StatusBadgeVariant.Deleted,
+            NotificationPriority.High => StatusBadgeVariant.Passive,
+            _ => StatusBadgeVariant.Active
+        }
+    };
+
+    var archiveModal = new ConfirmModalModel
+    {
+        Id = "archiveNotificationModal",
+        Title = "Bildirim Arsivle",
+        Message = "Bu bildirimi arsivlemek istiyor musunuz?",
+        ConfirmText = "Arsivle",
+        ConfirmButtonClass = "btn btn-warning",
+        FormAction = Url.Action("Archive", "Notifications") ?? string.Empty,
+        HiddenInputs = new Dictionary<string, string>
+        {
+            ["id"] = Model.Id.ToString(),
+            ["returnUrl"] = ViewContext.HttpContext.Request.Path + ViewContext.HttpContext.Request.QueryString
+        }
+    };
+
+    var auditEmptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-shield-check",
+        Title = "Audit kaydi bulunamadi.",
+        Description = "Bu bildirime bagli audit izi henüz olusmamis olabilir."
+    };
+
+    var workflowEmptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-ui-checks-grid",
+        Title = "Workflow zamani bulunamadi.",
+        Description = "Bu bildirim icin workflow kaydi eslesmedi."
+    };
+
+    var createdCard = new StatCardModel
+    {
+        Icon = "bi bi-calendar-event",
+        Title = "Olusturulma",
+        Value = Model.CreatedDate.ToLocalTime().ToString("dd.MM.yyyy HH:mm"),
+        Description = Model.CreatedBy ?? "-",
+        Color = "primary"
+    };
+
+    var statusCard = new StatCardModel
+    {
+        Icon = "bi bi-check2-circle",
+        Title = "Durum",
+        Value = NotificationDisplayHelper.GetStatusDisplayName(Model.Status),
+        Description = Model.IsRead ? "Okundu" : "Okunmadi",
+        Color = "success"
+    };
+
+    var entityCard = new StatCardModel
+    {
+        Icon = "bi bi-link-45deg",
+        Title = "Bagli Kayit",
+        Value = string.IsNullOrWhiteSpace(Model.RelatedEntityUrl) ? "Yok" : "Var",
+        Description = string.IsNullOrWhiteSpace(Model.RelatedEntityUrl) ? "Dogrudan baglanti yok" : Model.RelatedEntityUrl,
+        Color = "info"
+    };
+
+    var expiryCard = new StatCardModel
+    {
+        Icon = "bi bi-hourglass",
+        Title = "Suresi",
+        Value = Model.ExpiresAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "-",
+        Description = Model.IsArchived ? "Arsivlendi" : "Aktif",
+        Color = "warning"
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+<partial name="Components/_PageHeader" model="header" />
+
+<section class="dashboard-hero panel-card mb-4">
+    <div>
+        <span class="section-kicker">@NotificationDisplayHelper.GetTypeDisplayName(Model.Type)</span>
+        <h3 class="dashboard-hero-title">@Model.Title</h3>
+        <p class="dashboard-hero-text">@Model.Message</p>
+        @if (!string.IsNullOrWhiteSpace(Model.Recipient))
+        {
+            <div class="mt-2 text-muted">Alici: @Model.Recipient</div>
+        }
+    </div>
+    <div class="dashboard-hero-meta">
+        <partial name="Components/_StatusBadge" model="statusBadge" />
+        <div class="d-flex gap-2 flex-wrap justify-content-end mt-3">
+            <partial name="Components/_StatusBadge" model="typeBadge" />
+            <partial name="Components/_StatusBadge" model="priorityBadge" />
+        </div>
+    </div>
+</section>
+
+<section class="row g-4 mb-4">
+    <div class="col-12 col-md-6 col-xxl-3">
+        <partial name="Components/_StatCard" model="createdCard" />
+    </div>
+    <div class="col-12 col-md-6 col-xxl-3">
+        <partial name="Components/_StatCard" model="statusCard" />
+    </div>
+    <div class="col-12 col-md-6 col-xxl-3">
+        <partial name="Components/_StatCard" model="entityCard" />
+    </div>
+    <div class="col-12 col-md-6 col-xxl-3">
+        <partial name="Components/_StatCard" model="expiryCard" />
+    </div>
+</section>
+
+<section class="panel-card">
+    <div class="panel-header">
+        <div>
+            <h3>Bildirim Bilgileri</h3>
+            <p>Ilgili kayit, audit izi ve workflow zamani bu ekranda detaylandirildi.</p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            @if (!string.IsNullOrWhiteSpace(Model.RelatedEntityUrl))
+            {
+                <a href="@Model.RelatedEntityUrl" class="btn btn-outline-dark btn-sm">Ilgili Kayda Git</a>
+            }
+            <button type="button" class="btn btn-outline-warning btn-sm" data-bs-toggle="modal" data-bs-target="#archiveNotificationModal">Arsivle</button>
+        </div>
+    </div>
+
+    <div class="accordion sp-accordion" id="notificationAccordion">
+        <div class="accordion-item">
+            <h2 class="accordion-header" id="basicHeading">
+                <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#basicCollapse" aria-expanded="true" aria-controls="basicCollapse">
+                    Temel Bilgiler
+                </button>
+            </h2>
+            <div id="basicCollapse" class="accordion-collapse collapse show" aria-labelledby="basicHeading" data-bs-parent="#notificationAccordion">
+                <div class="accordion-body">
+                    <div class="row g-3">
+                        <div class="col-12 col-lg-6"><strong>Baslik:</strong> @Model.Title</div>
+                        <div class="col-12 col-lg-6"><strong>Mesaj:</strong> @Model.Message</div>
+                        <div class="col-12 col-lg-6"><strong>Tur:</strong> @NotificationDisplayHelper.GetTypeDisplayName(Model.Type)</div>
+                        <div class="col-12 col-lg-6"><strong>Oncelik:</strong> @NotificationDisplayHelper.GetPriorityDisplayName(Model.Priority)</div>
+                        <div class="col-12 col-lg-6"><strong>Durum:</strong> @NotificationDisplayHelper.GetStatusDisplayName(Model.Status)</div>
+                        <div class="col-12 col-lg-6"><strong>Kanal:</strong> @Model.Channel</div>
+                        <div class="col-12 col-lg-6"><strong>Olusturan:</strong> @(Model.CreatedBy ?? "-")</div>
+                        <div class="col-12 col-lg-6"><strong>Alici:</strong> @(Model.Recipient ?? "-")</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="accordion-item">
+            <h2 class="accordion-header" id="relatedHeading">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#relatedCollapse" aria-expanded="false" aria-controls="relatedCollapse">
+                    Ilgili Kayit
+                </button>
+            </h2>
+            <div id="relatedCollapse" class="accordion-collapse collapse" aria-labelledby="relatedHeading" data-bs-parent="#notificationAccordion">
+                <div class="accordion-body">
+                    <div class="row g-3">
+                        <div class="col-12 col-lg-6"><strong>Entity Type:</strong> @Model.EntityType</div>
+                        <div class="col-12 col-lg-6"><strong>Entity Id:</strong> @(Model.EntityId?.ToString() ?? "-")</div>
+                        <div class="col-12 col-lg-12"><strong>Baglanti:</strong> @(string.IsNullOrWhiteSpace(Model.RelatedEntityUrl) ? "Yok" : Model.RelatedEntityUrl)</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="accordion-item">
+            <h2 class="accordion-header" id="auditHeading">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#auditCollapse" aria-expanded="false" aria-controls="auditCollapse">
+                    Audit Timeline
+                </button>
+            </h2>
+            <div id="auditCollapse" class="accordion-collapse collapse" aria-labelledby="auditHeading" data-bs-parent="#notificationAccordion">
+                <div class="accordion-body">
+                    @if (!Model.AuditTimeline.Any())
+                    {
+                        <partial name="Components/_EmptyState" model="auditEmptyState" />
+                    }
+                    else
+                    {
+                        <div class="timeline-stack">
+                            @foreach (var item in Model.AuditTimeline)
+                            {
+                                <article class="timeline-item">
+                                    <div class="timeline-dot"></div>
+                                    <div>
+                                        <strong>@item.Title</strong>
+                                        <p class="mb-1">@item.Description</p>
+                                        <small class="text-muted">@item.UserName • @item.TimestampUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</small>
+                                    </div>
+                                </article>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="accordion-item">
+            <h2 class="accordion-header" id="workflowHeading">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#workflowCollapse" aria-expanded="false" aria-controls="workflowCollapse">
+                    Workflow Timeline
+                </button>
+            </h2>
+            <div id="workflowCollapse" class="accordion-collapse collapse" aria-labelledby="workflowHeading" data-bs-parent="#notificationAccordion">
+                <div class="accordion-body">
+                    @if (!Model.WorkflowTimeline.Any())
+                    {
+                        <partial name="Components/_EmptyState" model="workflowEmptyState" />
+                    }
+                    else
+                    {
+                        <div class="timeline-stack">
+                            @foreach (var item in Model.WorkflowTimeline)
+                            {
+                                <article class="timeline-item">
+                                    <div class="timeline-dot"></div>
+                                    <div>
+                                        <strong>@item.Decision</strong>
+                                        <p class="mb-1">@item.FromStep @if (!string.IsNullOrWhiteSpace(item.ToStep)) { <span>→ @item.ToStep</span> }</p>
+                                        <small class="text-muted">@item.UserName • @item.DecisionDateUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</small>
+                                    </div>
+                                </article>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<partial name="Components/_ConfirmModal" model="archiveModal" />

@@ -1,0 +1,294 @@
+@model StockPilot.Web.Models.PurchaseOrders.PurchaseOrderDetailViewModel
+@using StockPilot.Application.PurchaseOrders
+@using StockPilot.Domain.Enums
+@{
+    ViewData["Title"] = "Satin Alma Detay";
+    var parsedStatus = PurchaseOrderStatusWorkflow.ParseCode(Model.PurchaseOrder.Status) ?? PurchaseOrderStatus.Draft;
+    var workflowStatuses = new[]
+    {
+        PurchaseOrderStatus.Draft,
+        PurchaseOrderStatus.Approved,
+        PurchaseOrderStatus.Ordered,
+        PurchaseOrderStatus.Received,
+        PurchaseOrderStatus.Completed
+    };
+    var currentWorkflowIndex = Array.IndexOf(workflowStatuses, parsedStatus);
+
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Satin Alma Siparisleri", Controller = "PurchaseOrders", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Detay", IsActive = true }
+        ]
+    };
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = Model.PurchaseOrder.PurchaseOrderNumber,
+        Description = $"{Model.PurchaseOrder.SupplierName} | {Model.PurchaseOrder.WarehouseName}",
+        Actions =
+        [
+            ..(Model.CanEdit
+                ? new[]
+                {
+                    new PageHeaderActionModel
+                    {
+                        Text = "Duzenle",
+                        Link = Url.Action("Edit", new { id = Model.PurchaseOrder.Id }) ?? string.Empty,
+                        Icon = "bi bi-pencil-square",
+                        ButtonClass = "btn btn-outline-dark module-action-btn"
+                    }
+                }
+                : [])
+        ]
+    };
+
+    var statusBadge = new StatusBadgeModel
+    {
+        Text = PurchaseOrderStatusWorkflow.GetDisplayName(parsedStatus),
+        Variant = parsedStatus switch
+        {
+            PurchaseOrderStatus.Draft => StatusBadgeVariant.Passive,
+            PurchaseOrderStatus.Cancelled => StatusBadgeVariant.Deleted,
+            _ => StatusBadgeVariant.Active
+        },
+        AdditionalClass = $"purchase-status-badge purchase-status-{parsedStatus.ToString().ToLowerInvariant()}"
+    };
+
+    var statCards = new[]
+    {
+        new StatCardModel { Icon = "bi bi-shield-check", Title = "Durum", Value = PurchaseOrderStatusWorkflow.GetDisplayName(parsedStatus), Description = "Satin alma workflow durumu.", Color = "success" },
+        new StatCardModel { Icon = "bi bi-cash-stack", Title = "Toplam Tutar", Value = $"{Model.PurchaseOrder.TotalAmount:N2} TL", Description = "Siparis toplam tutari.", Color = "primary" },
+        new StatCardModel { Icon = "bi bi-list-check", Title = "Kalem Sayisi", Value = Model.PurchaseOrder.ItemCount.ToString(), Description = "Siparisteki toplam urun kalemi.", Color = "info" },
+        new StatCardModel { Icon = "bi bi-building", Title = "Tedarikci", Value = Model.PurchaseOrder.SupplierName, Description = "Siparisi veren tedarikci.", Color = "warning" },
+        new StatCardModel { Icon = "bi bi-calendar-event", Title = "Siparis Tarihi", Value = Model.PurchaseOrder.OrderDate.ToString("dd.MM.yyyy"), Description = "Siparis tarihi.", Color = "primary" },
+        new StatCardModel { Icon = "bi bi-clock-history", Title = "Son Guncelleme", Value = (Model.PurchaseOrder.UpdatedDate ?? Model.PurchaseOrder.CreatedDate).ToString("dd.MM.yyyy HH:mm"), Description = "Son islem zamani.", Color = "info" }
+    };
+
+    var purchaseOrderTimeline = Model.PurchaseOrder.Timeline
+        .OrderBy(x => x.ChangedDateUtc)
+        .ThenBy(x => x.CorrelationId)
+        .ToList();
+
+    var timelineEmptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-clock-history",
+        Title = "Bu satin alma siparisi icin durum gecmisi bulunmuyor.",
+        Description = "Durum degisiklikleri yapildikca kayitlar burada gorunecek."
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+
+@if (TempData["InfoMessage"] is string infoMessage && !string.IsNullOrWhiteSpace(infoMessage))
+{
+    <div class="alert alert-info admin-alert mb-4" role="alert">
+        <i class="bi bi-info-circle-fill"></i>
+        <span>@infoMessage</span>
+    </div>
+}
+
+@if (TempData["SuccessMessage"] is string successMessage && !string.IsNullOrWhiteSpace(successMessage))
+{
+    <div class="alert alert-success admin-alert mb-4" role="alert">
+        <i class="bi bi-check-circle-fill"></i>
+        <span>@successMessage</span>
+    </div>
+}
+
+@if (TempData["ErrorMessage"] is string errorMessage && !string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-danger admin-alert mb-4" role="alert">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>@errorMessage</span>
+    </div>
+}
+
+<section class="category-detail-shell">
+    <partial name="Components/_PageHeader" model="pageHeader" />
+    <div class="category-detail-state">
+        <partial name="Components/_StatusBadge" model="statusBadge" />
+    </div>
+</section>
+
+@if (parsedStatus == PurchaseOrderStatus.Cancelled)
+{
+    <div class="alert alert-danger admin-alert mb-4" role="alert">
+        <i class="bi bi-x-octagon-fill"></i>
+        <span>Bu satin alma siparisi iptal edildi. Ilerletilemez veya tekrar islenemez.</span>
+    </div>
+}
+else if (Model.IsReceiptProcessed)
+{
+    <div class="alert alert-success admin-alert mb-4" role="alert">
+        <i class="bi bi-box-arrow-in-down"></i>
+        <span>Bu siparis icin stok girisi islendi. Mal kabul hareketleri kayda gecmistir.</span>
+    </div>
+}
+
+<section class="panel-card module-panel mb-4">
+    <div class="panel-header">
+        <div>
+            <h3>Workflow Timeline</h3>
+            <p>Satın alma siparisinin asamalarini ve mevcut durumunu izleyin.</p>
+        </div>
+    </div>
+    <div class="purchase-timeline">
+        @for (var i = 0; i < workflowStatuses.Length; i++)
+        {
+            var status = workflowStatuses[i];
+            var isDone = parsedStatus != PurchaseOrderStatus.Cancelled && currentWorkflowIndex >= i;
+            var isCurrent = parsedStatus == status;
+            <div class="purchase-timeline-step @(isDone ? "is-done" : string.Empty) @(isCurrent ? "is-current" : string.Empty)">
+                <span class="purchase-timeline-dot"></span>
+                <strong>@PurchaseOrderStatusWorkflow.GetDisplayName(status)</strong>
+            </div>
+        }
+    </div>
+</section>
+
+@if (Model.AllowedTransitions.Any())
+{
+    <section class="panel-card module-panel mb-4">
+        <div class="panel-header">
+            <div>
+                <h3>Durum Aksiyonlari</h3>
+                <p>Satin alma siparisini yalnizca izinli bir sonraki asamaya tasiyin.</p>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            @foreach (var transition in Model.AllowedTransitions.Where(x => x.IsAllowed))
+            {
+                <form asp-action="ChangeStatus" method="post" class="purchase-status-form" onsubmit="return confirm('Durumu @PurchaseOrderStatusWorkflow.GetDisplayName(parsedStatus) durumundan @transition.DisplayName durumuna almak istiyor musunuz?')">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="PurchaseOrderId" value="@Model.PurchaseOrder.Id" />
+                    <input type="hidden" name="RowVersion" value="@System.Convert.ToBase64String(Model.PurchaseOrder.RowVersion ?? System.Array.Empty<byte>())" />
+                    <input type="hidden" name="NewStatus" value="@transition.Status" />
+                    <button type="submit" class="btn @(transition.Status == PurchaseOrderStatus.Cancelled.ToString() ? "btn-outline-danger" : "btn-dark")">
+                        @transition.DisplayName
+                    </button>
+                </form>
+            }
+        </div>
+    </section>
+}
+
+<section class="row g-4 mb-4 entity-overview-row">
+    @foreach (var statCard in statCards)
+    {
+        <div class="col-xl-2 col-md-4 col-sm-6">
+            <partial name="Components/_StatCard" model="statCard" />
+        </div>
+    }
+</section>
+
+<section class="panel-card module-panel mb-4">
+    <div class="panel-header">
+        <div>
+            <h3>Siparis Bilgileri</h3>
+            <p>Tedarikci, depo ve not ozetini inceleyin.</p>
+        </div>
+    </div>
+    <div class="warehouse-summary-grid">
+        <div><span class="section-kicker">Tedarikci</span><strong>@Model.PurchaseOrder.SupplierName</strong></div>
+        <div><span class="section-kicker">Depo</span><strong>@Model.PurchaseOrder.WarehouseName</strong></div>
+        <div><span class="section-kicker">Durum</span><strong>@PurchaseOrderStatusWorkflow.GetDisplayName(parsedStatus)</strong></div>
+        <div class="product-detail-full"><span class="section-kicker">Notlar</span><strong>@(string.IsNullOrWhiteSpace(Model.PurchaseOrder.Notes) ? "-" : Model.PurchaseOrder.Notes)</strong></div>
+    </div>
+</section>
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Urun Kalemleri</h3>
+            <p>Satir bazinda miktar ve maliyet bilgisini inceleyin.</p>
+        </div>
+        <span class="panel-tag">@Model.PurchaseOrder.ItemCount kalem</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table admin-table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>SKU</th>
+                    <th>Urun</th>
+                    <th>Miktar</th>
+                    <th>Birim Fiyat</th>
+                    <th>Satir Toplami</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model.PurchaseOrder.Items)
+                {
+                    <tr>
+                        <td><strong>@item.SKU</strong></td>
+                        <td>@item.ProductName</td>
+                        <td>@item.Quantity</td>
+                        <td>@item.UnitPrice.ToString("N2") TL</td>
+                        <td>@item.LineTotal.ToString("N2") TL</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@if (purchaseOrderTimeline.Any())
+{
+    <section class="panel-card module-panel mt-4">
+        <div class="panel-header">
+            <div>
+                <h3>Durum Gecmisi</h3>
+                <p>Satin alma siparisi durum degisiklikleri status history kayitlarindan beslenir.</p>
+            </div>
+        </div>
+        <div class="activity-feed">
+            @foreach (var item in purchaseOrderTimeline)
+            {
+                <article class="activity-item">
+                    <div class="activity-icon">
+                        <i class="bi bi-clock-history"></i>
+                    </div>
+                    <div class="activity-body">
+                        <div class="activity-meta">
+                            <strong>@item.ChangedByUserName</strong>
+                            <span>@item.CorrelationId</span>
+                            <time>@item.ChangedDateUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</time>
+                        </div>
+                        <h4>@item.OldStatusDisplayName &rarr; @item.NewStatusDisplayName</h4>
+                        <p>@(string.IsNullOrWhiteSpace(item.Note) ? "Durum degisikligi kaydedildi." : item.Note)</p>
+                    </div>
+                </article>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel-card module-panel mt-4">
+        <div class="panel-header">
+            <div>
+                <h3>Durum Gecmisi</h3>
+                <p>Satin alma siparisi durum degisiklikleri status history kayitlarindan beslenir.</p>
+            </div>
+        </div>
+        <partial name="Components/_EmptyState" model="timelineEmptyState" />
+    </section>
+}
+
+@section Scripts {
+    <script>
+        (() => {
+            document.querySelectorAll('.purchase-status-form').forEach(form => {
+                form.addEventListener('submit', () => {
+                    const button = form.querySelector('button[type="submit"]');
+                    if (button) {
+                        button.disabled = true;
+                        button.classList.add('disabled');
+                    }
+                }, { once: true });
+            });
+        })();
+    </script>
+}

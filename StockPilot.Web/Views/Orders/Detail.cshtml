@@ -1,0 +1,278 @@
+@model StockPilot.Web.Models.Orders.OrderDetailViewModel
+@using StockPilot.Application.Orders
+@{
+    ViewData["Title"] = "Siparis Detay";
+
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Siparisler", Controller = "Orders", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Detay", IsActive = true }
+        ]
+    };
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = Model.Order.OrderNo,
+        Description = $"Musteri: {Model.Order.CustomerName} | Durum: {Model.Order.StatusDisplayName}",
+        Actions =
+        [
+            ..(Model.CanEdit
+                ? new[]
+                {
+                    new PageHeaderActionModel
+                    {
+                        Text = "Siparisi Duzenle",
+                        Link = Url.Action("Edit", new { id = Model.Order.Id }) ?? string.Empty,
+                        Icon = "bi bi-pencil-square",
+                        ButtonClass = "btn btn-outline-dark module-action-btn"
+                    }
+                }
+                : [])
+        ]
+    };
+
+    var statusBadge = new StatusBadgeModel
+    {
+        Variant = string.Equals(Model.Order.Status, "Draft", StringComparison.OrdinalIgnoreCase)
+            ? StatusBadgeVariant.Passive
+            : string.Equals(Model.Order.Status, "Cancelled", StringComparison.OrdinalIgnoreCase)
+                ? StatusBadgeVariant.Deleted
+            : StatusBadgeVariant.Active,
+        Text = Model.Order.StatusDisplayName,
+        AdditionalClass = "category-state-badge"
+    };
+
+    var statCards = new[]
+    {
+        new StatCardModel
+        {
+            Icon = "bi bi-shield-check",
+            Title = "Durum",
+            Value = Model.Order.StatusDisplayName,
+            Description = "Siparisin mevcut workflow durumu.",
+            Color = "success"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-cash-stack",
+            Title = "Toplam Tutar",
+            Value = $"{Model.Order.TotalAmount:N2} TL",
+            Description = "Siparis toplam tutari.",
+            Color = "primary"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-list-check",
+            Title = "Kalem",
+            Value = Model.Order.Items.Count.ToString(),
+            Description = "Siparisteki toplam urun kalemi.",
+            Color = "info"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-calendar-event",
+            Title = "Olusturulma Tarihi",
+            Value = Model.Order.CreatedDate.ToString("dd.MM.yyyy HH:mm"),
+            Description = "Siparis olusturma zamani.",
+            Color = "success"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-arrow-repeat",
+            Title = "Son Guncelleme",
+            Value = Model.Order.UpdatedDate?.ToString("dd.MM.yyyy HH:mm") ?? "Henuz guncellenmedi",
+            Description = "Son durum degisikligi zamani.",
+            Color = "warning"
+        }
+    };
+
+    var orderTimeline = Model.Order.Timeline
+        .OrderBy(x => x.ChangedDateUtc)
+        .ThenBy(x => x.CorrelationId)
+        .ToList();
+
+    var timelineEmptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-clock-history",
+        Title = "Bu siparis icin durum gecmisi bulunmuyor.",
+        Description = "Durum degisiklikleri yapildikca kayitlar burada gorunecek."
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+
+@if (TempData["InfoMessage"] is string infoMessage && !string.IsNullOrWhiteSpace(infoMessage))
+{
+    <div class="alert alert-info admin-alert mb-4" role="alert">
+        <i class="bi bi-info-circle-fill"></i>
+        <span>@infoMessage</span>
+    </div>
+}
+
+@if (TempData["SuccessMessage"] is string successMessage && !string.IsNullOrWhiteSpace(successMessage))
+{
+    <div class="alert alert-success admin-alert mb-4" role="alert">
+        <i class="bi bi-check-circle-fill"></i>
+        <span>@successMessage</span>
+    </div>
+}
+
+@if (TempData["ErrorMessage"] is string errorMessage && !string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-danger admin-alert mb-4" role="alert">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>@errorMessage</span>
+    </div>
+}
+
+<section class="category-detail-shell">
+    <partial name="Components/_PageHeader" model="pageHeader" />
+    <div class="category-detail-state">
+        <partial name="Components/_StatusBadge" model="statusBadge" />
+    </div>
+</section>
+
+@if (Model.AllowedStatusTransitions.Any())
+{
+    <section class="panel-card module-panel mb-4">
+        <div class="panel-header">
+            <div>
+                <h3>Durum Aksiyonlari</h3>
+                <p>Siparisi bir sonraki izinli asamaya tasiyin.</p>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            @foreach (var transition in Model.AllowedStatusTransitions.Where(x => x.IsAllowed))
+            {
+                <form asp-action="ChangeStatus" method="post" onsubmit="return confirm('@transition.ConfirmMessage')">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="OrderId" value="@Model.Order.Id" />
+                    <input type="hidden" name="RowVersion" value="@System.Convert.ToBase64String(Model.Order.RowVersion ?? System.Array.Empty<byte>())" />
+                    <input type="hidden" name="NewStatus" value="@transition.Status" />
+                    <button type="submit" class="btn @(transition.Status == "Cancelled" ? "btn-outline-danger" : "btn-dark")">
+                        @transition.ActionText
+                    </button>
+                </form>
+            }
+        </div>
+    </section>
+}
+
+<section class="row g-4 mb-4 entity-overview-row">
+    @foreach (var statCard in statCards)
+    {
+        <div class="col-xl-3 col-md-6">
+            <partial name="Components/_StatCard" model="statCard" />
+        </div>
+    }
+</section>
+
+<section class="panel-card module-panel mb-4">
+    <div class="panel-header">
+        <div>
+            <h3>Siparis Bilgileri</h3>
+            <p>Musteri, durum ve aciklama ozet bilgileri.</p>
+        </div>
+    </div>
+
+    <div class="warehouse-summary-grid">
+        <div>
+            <span class="section-kicker">Siparis No</span>
+            <strong>@Model.Order.OrderNo</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Musteri</span>
+            <strong>@Model.Order.CustomerName</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Durum</span>
+            <strong>@Model.Order.StatusDisplayName</strong>
+        </div>
+        <div class="product-detail-full">
+            <span class="section-kicker">Aciklama</span>
+            <strong>@(string.IsNullOrWhiteSpace(Model.Order.Description) ? "-" : Model.Order.Description)</strong>
+        </div>
+    </div>
+</section>
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Urun Kalemleri</h3>
+            <p>Siparise eklenen urunlerin miktar ve fiyat bilgileri.</p>
+        </div>
+        <span class="panel-tag">@Model.Order.Items.Count kalem</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table admin-table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>SKU</th>
+                    <th>Urun</th>
+                    <th>Miktar</th>
+                    <th>Birim Fiyat</th>
+                    <th>Satir Toplami</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model.Order.Items)
+                {
+                    <tr>
+                        <td><strong>@item.SKU</strong></td>
+                        <td>@item.ProductName</td>
+                        <td>@item.Quantity</td>
+                        <td>@item.UnitPrice.ToString("N2") TL</td>
+                        <td>@item.LineTotal.ToString("N2") TL</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@if (orderTimeline.Any())
+{
+    <section class="panel-card module-panel mt-4">
+        <div class="panel-header">
+            <div>
+                <h3>Durum Gecmisi</h3>
+                <p>Siparis durum degisiklikleri status history kayitlarindan beslenir.</p>
+            </div>
+        </div>
+        <div class="activity-feed">
+            @foreach (var item in orderTimeline)
+            {
+                <article class="activity-item">
+                    <div class="activity-icon">
+                        <i class="bi bi-clock-history"></i>
+                    </div>
+                    <div class="activity-body">
+                        <div class="activity-meta">
+                            <strong>@item.ChangedByUserName</strong>
+                            <span>@item.CorrelationId</span>
+                            <time>@item.ChangedDateUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</time>
+                        </div>
+                        <h4>@item.OldStatusDisplayName &rarr; @item.NewStatusDisplayName</h4>
+                        <p>@(string.IsNullOrWhiteSpace(item.Note) ? "Durum degisikligi kaydedildi." : item.Note)</p>
+                    </div>
+                </article>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel-card module-panel mt-4">
+        <div class="panel-header">
+            <div>
+                <h3>Durum Gecmisi</h3>
+                <p>Siparis durum degisiklikleri status history kayitlarindan beslenir.</p>
+            </div>
+        </div>
+        <partial name="Components/_EmptyState" model="timelineEmptyState" />
+    </section>
+}

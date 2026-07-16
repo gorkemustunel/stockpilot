@@ -1,0 +1,75 @@
+@model StockPilot.Web.Models.Reports.ReportPageViewModel<StockPilot.Application.Reports.Dtos.StockMovementReportRowDto>
+@{
+    var filter = Model.Report.Filter;
+    var pageHeader = new PageHeaderModel
+    {
+        Title = Model.Title,
+        Description = Model.Description,
+        PrimaryButtonText = "Excel'e Aktar",
+        PrimaryButtonLink = Url.Action(Model.ExportActionName, "Reports", new { filter.SearchTerm, filter.DateFrom, filter.DateTo, filter.WarehouseId, filter.ProductId, StockMovementType = filter.StockMovementType?.ToString(), filter.PageSize }) ?? string.Empty,
+        PrimaryButtonIcon = "bi bi-file-earmark-excel"
+    };
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Raporlar", Controller = "Reports", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Stok Hareket Raporu", IsActive = true }
+        ]
+    };
+    var emptyState = new EmptyStateModel { Icon = "bi bi-arrow-left-right", Title = "Filtrelerinize uygun hareket kaydi bulunamadi.", Description = "Tarih veya hareket tipi filtrelerini guncelleyerek tekrar deneyin." };
+}
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+<partial name="Components/_PageHeader" model="pageHeader" />
+@await Html.PartialAsync("_ReportAlerts")
+<section class="row g-4 mb-4">
+    <div class="col-12 col-md-4"><partial name="Components/_StatCard" model='new StatCardModel { Icon = "bi bi-list-ul", Title = "Toplam Hareket", Value = Model.Report.Summary.TotalRecords.ToString("N0"), Description = "Filtrelenmis hareket sayisi", Color = "primary" }' /></div>
+    <div class="col-12 col-md-4"><partial name="Components/_StatCard" model='new StatCardModel { Icon = "bi bi-box-arrow-in-down", Title = "Toplam Giris", Value = Model.Report.Summary.TotalQuantity.ToString("N0"), Description = "In ve ReturnIn hareketleri", Color = "success" }' /></div>
+    <div class="col-12 col-md-4"><partial name="Components/_StatCard" model='new StatCardModel { Icon = "bi bi-box-arrow-up", Title = "Toplam Cikis", Value = Model.Report.Summary.TotalAmount.ToString("N0"), Description = "Out ve DamageOut hareketleri", Color = "warning" }' /></div>
+</section>
+<section class="panel-card module-panel">
+    <div class="panel-header"><div><h3>Stok Hareketleri</h3><p>Referans ve aciklama bilgileriyle operasyon akisini inceleyin.</p></div><span class="panel-tag">@Model.Report.Data.TotalCount kayit</span></div>
+    <form method="get" asp-action="@Model.ActionName" class="row g-3 mb-4">
+        <div class="col-12 col-xl-3"><input class="form-control" type="search" name="SearchTerm" value="@filter.SearchTerm" placeholder="SKU, urun, referans veya aciklama..." /></div>
+        <div class="col-6 col-xl-2"><input class="form-control" type="date" name="DateFrom" value="@filter.DateFrom?.ToString("yyyy-MM-dd")" /></div>
+        <div class="col-6 col-xl-2"><input class="form-control" type="date" name="DateTo" value="@filter.DateTo?.ToString("yyyy-MM-dd")" /></div>
+        <div class="col-6 col-xl-2"><select class="form-select" name="WarehouseId" asp-items="Model.Warehouses"><option value="">Tum Depolar</option></select></div>
+        <div class="col-6 col-xl-3"><select class="form-select" name="ProductId" asp-items="Model.Products"><option value="">Tum Urunler</option></select></div>
+        <div class="col-6 col-xl-2"><select class="form-select" name="StockMovementType" asp-items="Model.MovementTypes"><option value="">Tum Turler</option></select></div>
+        <div class="col-6 col-xl-2"><select class="form-select" name="PageSize">@foreach (var size in new[] { 25, 50, 100 }) { if (filter.PageSize == size) { <option value="@size" selected>@size / sayfa</option> } else { <option value="@size">@size / sayfa</option> } }</select></div>
+        <div class="col-12 col-xl-2"><button class="btn btn-dark w-100" type="submit">Uygula</button></div>
+    </form>
+    @if (!Model.Report.Data.Items.Any())
+    {
+        <partial name="Components/_EmptyState" model="emptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle mb-0">
+                <thead><tr><th>Tarih</th><th>SKU</th><th>Urun</th><th>Depo</th><th>Tur</th><th>Miktar</th><th>Etki</th><th>Referans</th><th>Aciklama</th>@if (Model.CanSeeStockMovementDetails){<th>Detay</th>}</tr></thead>
+                <tbody>
+                @foreach (var item in Model.Report.Data.Items)
+                {
+                    var badge = new StatusBadgeModel { Text = item.MovementType, Variant = ResolveMovementVariant(item.MovementType) };
+                    <tr>
+                        <td>@item.MovementDate.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td><td><strong>@item.SKU</strong></td><td>@item.ProductName</td><td>@item.WarehouseName</td><td><partial name="Components/_StatusBadge" model="badge" /></td><td>@item.Quantity</td>
+                        <td>@(item.SignedQuantity.HasValue ? item.SignedQuantity.Value.ToString("+#;-#;0") : "Duzeltme")</td><td>@(string.IsNullOrWhiteSpace(item.ReferenceNo) ? "-" : item.ReferenceNo)</td><td>@(string.IsNullOrWhiteSpace(item.Description) ? "-" : item.Description)</td>
+                        @if (Model.CanSeeStockMovementDetails){<td><a asp-controller="StockMovements" asp-action="Detail" asp-route-id="@item.MovementId" class="btn btn-outline-secondary btn-sm">Detay</a></td>}
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        @await Html.PartialAsync("_ReportPagination", Model)
+    }
+</section>
+@functions {
+    private static StatusBadgeVariant ResolveMovementVariant(string movementType) => movementType switch
+    {
+        "Stok Girisi" or "Iade Girisi" => StatusBadgeVariant.Active,
+        "Stok Cikisi" or "Hasar Cikisi" => StatusBadgeVariant.Passive,
+        _ => StatusBadgeVariant.Deleted
+    };
+}

@@ -1,0 +1,127 @@
+@model StockPilot.Web.Models.Imports.ImportIndexViewModel
+@{
+    ViewData["Title"] = "Excel Ice Aktarma";
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Excel Ice Aktarma", IsActive = true }
+        ]
+    };
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Excel Ice Aktarma",
+        Description = "Import sablonlari, round-trip export dosyalari ve guvenli onay akisi ile veri tasima merkezini yonetin."
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+<section class="row g-4">
+    @if (Model.CanAccessProductImport)
+    {
+        <div class="col-12 col-lg-4">
+            <article class="panel-card h-100">
+                <div class="panel-header">
+                    <div>
+                        <h3>Urun Excel Ice Aktarma</h3>
+                        <p>Urun katalog verisini sahaya gitmeden once preview ederek toplu yukleyin.</p>
+                    </div>
+                    <span class="panel-tag"><i class="bi bi-box-seam"></i></span>
+                </div>
+                <div class="d-flex gap-2 mt-4">
+                    <a asp-action="DownloadProductTemplate" class="btn btn-outline-secondary">
+                        <i class="bi bi-download"></i>
+                        <span>Sablon Indir</span>
+                    </a>
+                    <a asp-action="Product" class="btn btn-primary">
+                        <i class="bi bi-upload"></i>
+                        <span>Dosya Yukle</span>
+                    </a>
+                </div>
+            </article>
+        </div>
+    }
+
+    @if (Model.CanAccessSupplierImport)
+    {
+        <div class="col-12 col-lg-4">
+            <article class="panel-card h-100">
+                <div class="panel-header">
+                    <div>
+                        <h3>Tedarikci Excel Ice Aktarma</h3>
+                        <p>Tedarikci kartlarini toplu acin, guncelleyin ve duplicate kurallarini preview ile kontrol edin.</p>
+                    </div>
+                    <span class="panel-tag"><i class="bi bi-truck"></i></span>
+                </div>
+                <div class="d-flex gap-2 mt-4">
+                    <a asp-action="DownloadSupplierTemplate" class="btn btn-outline-secondary">
+                        <i class="bi bi-download"></i>
+                        <span>Sablon Indir</span>
+                    </a>
+                    <a asp-action="Supplier" class="btn btn-primary">
+                        <i class="bi bi-upload"></i>
+                        <span>Dosya Yukle</span>
+                    </a>
+                </div>
+            </article>
+        </div>
+    }
+
+    @if (Model.CanAccessStockImport)
+    {
+        <div class="col-12 col-lg-4">
+            <article class="panel-card h-100">
+                <div class="panel-header">
+                    <div>
+                        <h3>Baslangic Stok / Stok Girisi</h3>
+                        <p>Stok miktarlarini dogrudan stock kaydina yazmadan hareket tabanli olarak ice aktarın.</p>
+                    </div>
+                    <span class="panel-tag"><i class="bi bi-box-arrow-in-down"></i></span>
+                </div>
+                <div class="d-flex gap-2 mt-4">
+                    <a asp-action="DownloadInitialStockTemplate" class="btn btn-outline-secondary">
+                        <i class="bi bi-download"></i>
+                        <span>Sablon Indir</span>
+                    </a>
+                    <a asp-action="InitialStock" class="btn btn-primary">
+                        <i class="bi bi-upload"></i>
+                        <span>Dosya Yukle</span>
+                    </a>
+                </div>
+            </article>
+        </div>
+    }
+</section>
+
+@if (Model.CanAccessProductExport || Model.CanAccessStockExport)
+{
+    <section class="panel-card module-panel mt-4">
+        <div class="panel-header">
+            <div>
+                <h3>Mevcut Veriyi Excel'e Aktar</h3>
+                <p>Export edilen dosyalari duzenleyip tekrar import ekranlarina yukleyebilirsiniz.</p>
+            </div>
+            <span class="panel-tag"><i class="bi bi-file-earmark-excel"></i></span>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            @if (Model.CanAccessProductExport)
+            {
+                <a asp-action="ExportProductsForImport" class="btn btn-outline-secondary">
+                    <i class="bi bi-download"></i>
+                    <span>Urunleri Import Formatinda Indir</span>
+                </a>
+            }
+            @if (Model.CanAccessStockExport)
+            {
+                <a asp-action="ExportCurrentStocksForImport" class="btn btn-outline-secondary">
+                    <i class="bi bi-download"></i>
+                    <span>Mevcut Stoklari Import Formatinda Indir</span>
+                </a>
+            }
+        </div>
+    </section>
+}

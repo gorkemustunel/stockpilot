@@ -1,0 +1,215 @@
+@model StockPilot.Application.StockMovements.Dtos.StockMovementDetailDto
+@{
+    ViewData["Title"] = "Stok Hareketi Detay";
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Stok Hareketleri", Controller = "StockMovements", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Detay", IsActive = true }
+        ]
+    };
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = Model.ProductName,
+        Description = $"SKU: {Model.SKU} | Depo: {Model.WarehouseName}"
+    };
+
+    var movementBadge = new StatusBadgeModel
+    {
+        Variant = Model.MovementType == StockPilot.Domain.Enums.StockMovementType.Adjustment
+            ? StatusBadgeVariant.Deleted
+            : Model.SignedQuantity.HasValue && Model.SignedQuantity.Value >= 0
+            ? StatusBadgeVariant.Active
+            : Model.SignedQuantity.HasValue
+                ? StatusBadgeVariant.Passive
+                : StatusBadgeVariant.Deleted,
+        Text = Model.MovementType.ToString(),
+        AdditionalClass = "category-state-badge"
+    };
+
+    var statCards = new[]
+    {
+        new StatCardModel
+        {
+            Icon = "bi bi-box-seam",
+            Title = "Miktar",
+            Value = Model.Quantity.ToString(),
+            Description = "Kaydedilen hareket miktari.",
+            Color = "primary"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-activity",
+            Title = "Stok Etkisi",
+            Value = Model.SignedQuantity.HasValue
+                ? $"{(Model.SignedQuantity.Value > 0 ? "+" : string.Empty)}{Model.SignedQuantity.Value}"
+                : Model.MovementType == StockPilot.Domain.Enums.StockMovementType.Adjustment
+                ? "Hedefe duzeltildi"
+                : "-",
+            Description = "Stok miktarina yansiyan net etki.",
+            Color = Model.SignedQuantity.HasValue && Model.SignedQuantity.Value >= 0 ? "success" : "warning"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-arrow-left-right",
+            Title = "Onceki Miktar",
+            Value = Model.PreviousQuantity?.ToString() ?? "Eski kayit",
+            Description = "Islem oncesi stok miktari.",
+            Color = "info"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-arrow-right",
+            Title = "Sonraki Miktar",
+            Value = Model.NewQuantity?.ToString() ?? "Eski kayit",
+            Description = "Islem sonrasi stok miktari.",
+            Color = "success"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-calendar-event",
+            Title = "Hareket Tarihi",
+            Value = Model.MovementDate.ToString("dd.MM.yyyy HH:mm"),
+            Description = "Kullanici tarafindan belirlenen hareket zamani.",
+            Color = "info"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-upc-scan",
+            Title = "Referans",
+            Value = string.IsNullOrWhiteSpace(Model.ReferenceNo) ? "-" : Model.ReferenceNo,
+            Description = "Harici belge veya islem referansi.",
+            Color = "secondary"
+        }
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+
+<section class="category-detail-shell">
+    <partial name="Components/_PageHeader" model="pageHeader" />
+    <div class="category-detail-state">
+        <partial name="Components/_StatusBadge" model="movementBadge" />
+    </div>
+</section>
+
+<section class="row g-4 mb-4 entity-overview-row">
+    @foreach (var statCard in statCards)
+    {
+        <div class="col-xl-4 col-md-6">
+            <partial name="Components/_StatCard" model="statCard" />
+        </div>
+    }
+</section>
+
+<section class="panel-card module-panel mb-4">
+    <div class="panel-header">
+        <div>
+            <h3>Urun Bilgileri</h3>
+            <p>Hareketin bagli oldugu urun bilgileri.</p>
+        </div>
+    </div>
+
+    <div class="warehouse-summary-grid">
+        <div>
+            <span class="section-kicker">SKU</span>
+            <strong>@Model.SKU</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Urun</span>
+            <strong>@Model.ProductName</strong>
+        </div>
+    </div>
+</section>
+
+<section class="panel-card module-panel mb-4">
+    <div class="panel-header">
+        <div>
+            <h3>Depo Bilgileri</h3>
+            <p>Hareketin uygulandigi depo kaydi.</p>
+        </div>
+    </div>
+
+    <div class="warehouse-summary-grid">
+        <div>
+            <span class="section-kicker">Depo</span>
+            <strong>@Model.WarehouseName</strong>
+        </div>
+    </div>
+</section>
+
+<section class="panel-card module-panel mb-4">
+    <div class="panel-header">
+        <div>
+            <h3>Hareket Bilgileri</h3>
+            <p>Hareket turu, miktari ve tarih bilgileri.</p>
+        </div>
+    </div>
+
+    <div class="warehouse-summary-grid">
+        <div>
+            <span class="section-kicker">Hareket Turu</span>
+            <strong>@Model.MovementType</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Miktar</span>
+            <strong>@Model.Quantity</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Stok Etkisi</span>
+            <strong>
+                @(Model.SignedQuantity.HasValue
+                    ? $"{(Model.SignedQuantity.Value > 0 ? "+" : string.Empty)}{Model.SignedQuantity.Value}"
+                    : Model.MovementType == StockPilot.Domain.Enums.StockMovementType.Adjustment
+                        ? "Hedefe duzeltildi"
+                        : "-")
+            </strong>
+        </div>
+        <div>
+            <span class="section-kicker">Onceki Miktar</span>
+            <strong>@(Model.PreviousQuantity?.ToString() ?? "Eski kayit")</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Sonraki Miktar</span>
+            <strong>@(Model.NewQuantity?.ToString() ?? "Eski kayit")</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Hareket Tarihi</span>
+            <strong>@Model.MovementDate.ToString("dd.MM.yyyy HH:mm")</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Referans No</span>
+            <strong>@(string.IsNullOrWhiteSpace(Model.ReferenceNo) ? "-" : Model.ReferenceNo)</strong>
+        </div>
+    </div>
+</section>
+
+<section class="panel-card module-panel mb-4">
+    <div class="panel-header">
+        <div>
+            <h3>Aciklama</h3>
+            <p>Operasyon notlari ve ek bilgi alani.</p>
+        </div>
+    </div>
+
+    <p class="mb-0">@(string.IsNullOrWhiteSpace(Model.Description) ? "Bu hareket icin aciklama girilmemis." : Model.Description)</p>
+</section>
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Olusturulma Bilgisi</h3>
+            <p>Kalici olarak saklanan kayit meta verileri.</p>
+        </div>
+    </div>
+
+    <div class="warehouse-summary-grid">
+        <div>
+            <span class="section-kicker">Olusturulma Tarihi</span>
+            <strong>@Model.CreatedDate.ToString("dd.MM.yyyy HH:mm")</strong>
+        </div>
+    </div>
+</section>

@@ -1,0 +1,418 @@
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Identity
+@using StockPilot.Application.Notifications.Dtos
+@using StockPilot.Application.Notifications.Services
+@using StockPilot.Domain.Identity
+@using StockPilot.Shared.Constants
+@inject UserManager<ApplicationUser> UserManager
+@inject INotificationService NotificationService
+@{
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+    var isDashboard = string.Equals(currentController, "Home", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(currentAction, "Index", StringComparison.OrdinalIgnoreCase);
+    var currentUser = User.Identity?.IsAuthenticated == true ? await UserManager.GetUserAsync(User) : null;
+    var currentRoles = currentUser is not null ? await UserManager.GetRolesAsync(currentUser) : [];
+    var displayName = currentUser?.FullName ?? User.Identity?.Name ?? "Kullanici";
+    var displayRole = currentRoles.FirstOrDefault() ?? "Yetkili Kullanici";
+    var currentUserId = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedUserId) ? parsedUserId : 0;
+    var notificationWidget = currentUser is not null && currentUserId > 0
+        ? await NotificationService.GetWidgetAsync(currentUserId, displayRole, 10)
+        : null;
+    var notificationItems = notificationWidget?.Items ?? [];
+    var avatarSource = string.Join(string.Empty, displayName
+        .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Take(2)
+        .Select(x => char.ToUpperInvariant(x[0])));
+    var avatarText = string.IsNullOrWhiteSpace(avatarSource) ? "SP" : avatarSource;
+    var canSeeProducts = User.IsInRole(RoleConstants.Admin) || User.IsInRole(RoleConstants.Manager) || User.IsInRole(RoleConstants.Warehouse) || User.IsInRole(RoleConstants.Sales);
+    var canSeeStocks = User.IsInRole(RoleConstants.Admin) || User.IsInRole(RoleConstants.Manager) || User.IsInRole(RoleConstants.Warehouse);
+    var canSeeStockMovements = canSeeStocks;
+    var canSeeWarehouses = canSeeStocks;
+    var canSeePurchaseOrders = canSeeStocks;
+    var canSeeProductImport = User.IsInRole(RoleConstants.Admin) || User.IsInRole(RoleConstants.Manager);
+    var canSeeStockImport = User.IsInRole(RoleConstants.Admin) || User.IsInRole(RoleConstants.Manager) || User.IsInRole(RoleConstants.Warehouse);
+    var canSeeImports = canSeeProductImport || canSeeStockImport;
+    var canSeeOrders = User.IsInRole(RoleConstants.Admin) || User.IsInRole(RoleConstants.Manager) || User.IsInRole(RoleConstants.Sales);
+    var canSeeReturns = User.IsInRole(RoleConstants.Admin) || User.IsInRole(RoleConstants.Manager) || User.IsInRole(RoleConstants.Sales) || User.IsInRole(RoleConstants.Warehouse);
+    var canSeeCategories = User.IsInRole(RoleConstants.Admin) || User.IsInRole(RoleConstants.Manager);
+    var canSeeBrands = User.IsInRole(RoleConstants.Admin) || User.IsInRole(RoleConstants.Manager);
+    var canSeeSuppliers = User.IsInRole(RoleConstants.Admin) || User.IsInRole(RoleConstants.Manager);
+    var canSeeReports = User.IsInRole(RoleConstants.Admin) || User.IsInRole(RoleConstants.Manager) || User.IsInRole(RoleConstants.Accounting) || User.IsInRole(RoleConstants.Warehouse) || User.IsInRole(RoleConstants.Sales);
+    var canSeeAudit = User.IsInRole(RoleConstants.Admin);
+    var canSeeApprovals = User.Identity?.IsAuthenticated == true;
+    var canSeeSettings = User.IsInRole(RoleConstants.Admin);
+    string MenuClass(string controllerName) =>
+        string.Equals(currentController, controllerName, StringComparison.OrdinalIgnoreCase) ? "sidebar-link active" : "sidebar-link";
+    var successToast = TempData.Peek("SuccessMessage") as string;
+    var errorToast = TempData.Peek("ErrorMessage") as string;
+    var infoToast = TempData.Peek("InfoMessage") as string;
+}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - StockPilot</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/StockPilot.Web.styles.css" asp-append-version="true" />
+</head>
+<body>
+    <div class="admin-app">
+        <aside class="sidebar collapse d-lg-flex sidebar-shell" id="sidebarMenu">
+            <div class="sidebar-inner">
+                <div class="sidebar-brand">
+                    <a asp-controller="Home" asp-action="Index" class="brand-mark">
+                        <span class="brand-icon">SP</span>
+                        <span class="brand-copy">
+                            <strong>StockPilot ERP</strong>
+                            <small>Operations Control Hub</small>
+                        </span>
+                    </a>
+                </div>
+
+                <nav class="sidebar-nav" aria-label="Ana menu">
+                    <div class="sidebar-group">
+                        <span class="sidebar-group-title">Genel</span>
+                        <a class="@MenuClass("Home")" asp-controller="Home" asp-action="Index">
+                            <i class="bi bi-grid-1x2-fill"></i>
+                            <span>Dashboard</span>
+                        </a>
+                    </div>
+
+                    @if (canSeeProducts || canSeeCategories || canSeeBrands || canSeeSuppliers)
+                    {
+                        <div class="sidebar-group">
+                            <span class="sidebar-group-title">Urun Yonetimi</span>
+                            @if (canSeeProducts)
+                            {
+                                <a class="@MenuClass("Products")" asp-controller="Products" asp-action="Index">
+                                    <i class="bi bi-box-seam"></i>
+                                    <span>Urunler</span>
+                                </a>
+                            }
+                            @if (canSeeCategories)
+                            {
+                                <a class="@MenuClass("Categories")" asp-controller="Categories" asp-action="Index">
+                                    <i class="bi bi-tags"></i>
+                                    <span>Kategoriler</span>
+                                </a>
+                            }
+                            @if (canSeeBrands)
+                            {
+                                <a class="@MenuClass("Brands")" asp-controller="Brands" asp-action="Index">
+                                    <i class="bi bi-bookmark-star"></i>
+                                    <span>Markalar</span>
+                                </a>
+                            }
+                            @if (canSeeSuppliers)
+                            {
+                                <a class="@MenuClass("Suppliers")" asp-controller="Suppliers" asp-action="Index">
+                                    <i class="bi bi-truck"></i>
+                                    <span>Tedarikciler</span>
+                                </a>
+                            }
+                        </div>
+                    }
+
+                    @if (canSeeWarehouses || canSeeStocks || canSeeStockMovements || canSeePurchaseOrders)
+                    {
+                        <div class="sidebar-group">
+                            <span class="sidebar-group-title">Stok ve Depo</span>
+                            @if (canSeeWarehouses)
+                            {
+                                <a class="@MenuClass("Warehouses")" asp-controller="Warehouses" asp-action="Index">
+                                    <i class="bi bi-building"></i>
+                                    <span>Depolar</span>
+                                </a>
+                            }
+                            @if (canSeeStocks)
+                            {
+                                <a class="@MenuClass("Stocks")" asp-controller="Stocks" asp-action="Index">
+                                    <i class="bi bi-boxes"></i>
+                                    <span>Stoklar</span>
+                                </a>
+                            }
+                            @if (canSeeStockMovements)
+                            {
+                                <a class="@MenuClass("StockMovements")" asp-controller="StockMovements" asp-action="Index">
+                                    <i class="bi bi-arrow-left-right"></i>
+                                    <span>Stok Hareketleri</span>
+                                </a>
+                            }
+                            @if (canSeePurchaseOrders)
+                            {
+                                <a class="@MenuClass("PurchaseOrders")" asp-controller="PurchaseOrders" asp-action="Index">
+                                    <i class="bi bi-receipt"></i>
+                                    <span>Satin Alma Siparisleri</span>
+                                </a>
+                            }
+                        </div>
+                    }
+
+                    @if (canSeeOrders || canSeeReturns)
+                    {
+                        <div class="sidebar-group">
+                            <span class="sidebar-group-title">Satis</span>
+                            @if (canSeeOrders)
+                            {
+                                <a class="@MenuClass("Orders")" asp-controller="Orders" asp-action="Index">
+                                    <i class="bi bi-bag-check"></i>
+                                    <span>Siparisler</span>
+                                </a>
+                            }
+                            @if (canSeeReturns)
+                            {
+                                <a class="@MenuClass("Returns")" asp-controller="Returns" asp-action="Index">
+                                    <i class="bi bi-arrow-counterclockwise"></i>
+                                    <span>Iadeler</span>
+                                </a>
+                            }
+                        </div>
+                    }
+
+                    @if (canSeeReports)
+                    {
+                        <div class="sidebar-group">
+                            <span class="sidebar-group-title">Analiz</span>
+                            <a class="@MenuClass("Reports")" asp-controller="Reports" asp-action="Index">
+                                <i class="bi bi-bar-chart-line"></i>
+                                <span>Raporlar</span>
+                            </a>
+                        </div>
+                    }
+
+                    @if (canSeeApprovals)
+                    {
+                        <div class="sidebar-group">
+                            <span class="sidebar-group-title">Workflow</span>
+                            <a class="@MenuClass("MyApprovals")" asp-controller="MyApprovals" asp-action="Index">
+                                <i class="bi bi-ui-checks-grid"></i>
+                                <span>Onaylarim</span>
+                            </a>
+                        </div>
+                    }
+
+                    @if (canSeeImports)
+                    {
+                        <div class="sidebar-group">
+                            <span class="sidebar-group-title">Veri Aktarimi</span>
+                            <a class="@MenuClass("Import")"
+                               asp-controller="Import"
+                               asp-action="@(canSeeProductImport ? "Index" : "InitialStock")">
+                                <i class="bi bi-file-earmark-arrow-up"></i>
+                                <span>Excel Ice Aktarma</span>
+                            </a>
+                        </div>
+                    }
+
+                    @if (canSeeAudit || canSeeSettings)
+                    {
+                        <div class="sidebar-group">
+                            <span class="sidebar-group-title">Sistem</span>
+                            @if (canSeeAudit)
+                            {
+                                <a class="@MenuClass("Audit")" asp-controller="Audit" asp-action="Index">
+                                    <i class="bi bi-shield-check"></i>
+                                    <span>Audit</span>
+                                </a>
+                            }
+                            @if (canSeeSettings)
+                            {
+                                <a class="@MenuClass("Settings")" asp-controller="Settings" asp-action="Index">
+                                    <i class="bi bi-gear"></i>
+                                    <span>Ayarlar</span>
+                                </a>
+                            }
+                        </div>
+                    }
+                </nav>
+
+                <div class="sidebar-footer">
+                    <div class="sidebar-status">
+                        <span class="status-dot"></span>
+                        <div>
+                            <strong>Sistem Hazir</strong>
+                            <small>Veri akisi stabil</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <div class="main-shell">
+            <header class="topbar">
+                <div class="topbar-section">
+                    <button class="btn btn-outline-secondary topbar-toggle d-lg-none" type="button" data-bs-toggle="collapse" data-bs-target="#sidebarMenu" aria-controls="sidebarMenu" aria-expanded="false" aria-label="Menüyü ac">
+                        <i class="bi bi-list"></i>
+                    </button>
+                    <div>
+                        <span class="section-kicker">StockPilot Workspace</span>
+                        <h1 class="page-heading">@ViewData["Title"]</h1>
+                    </div>
+                </div>
+
+                <div class="topbar-section topbar-tools">
+                    <label class="search-box search-box-trigger" for="dashboardSearch" data-command-palette-trigger="true">
+                        <i class="bi bi-search"></i>
+                        <input id="dashboardSearch"
+                               type="search"
+                               placeholder="Urun, siparis, iade veya stok ara"
+                               readonly
+                               autocomplete="off"
+                               aria-label="Global aramayi ac"
+                               aria-haspopup="dialog" />
+                        <span class="search-shortcut" aria-hidden="true">Ctrl + K</span>
+                    </label>
+
+                    <div class="dropdown notification-dropdown" data-notification-shell>
+                        <button class="icon-button notification-trigger dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Bildirimler">
+                            <i class="bi bi-bell"></i>
+                            <span class="notification-badge" data-notification-count>@(notificationWidget?.UnreadCount ?? 0)</span>
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-end notification-menu">
+                            <div class="notification-menu-header">
+                                <div>
+                                    <strong>Bildirimler</strong>
+                                    <small data-notification-summary>@((notificationWidget?.UnreadCount ?? 0).ToString()) okunmamis</small>
+                                </div>
+                                <a asp-controller="Notifications" asp-action="Index" class="btn btn-sm btn-outline-primary">Tumunu Goster</a>
+                            </div>
+
+                            <div class="notification-menu-body" data-notification-list>
+                                @if (notificationItems.Any())
+                                {
+                                    foreach (var notification in notificationItems)
+                                    {
+                                        var notificationUrl = Url.Action("Detail", "Notifications", new { id = notification.Id }) ?? "#";
+                                        <a class="notification-menu-item @(notification.IsRead ? string.Empty : "is-unread")"
+                                           href="@notificationUrl"
+                                           data-notification-link="@notificationUrl">
+                                            <span class="notification-icon">
+                                                <i class="@notification.Icon"></i>
+                                            </span>
+                                            <span class="notification-copy">
+                                                <strong>@notification.Title</strong>
+                                                <small>@notification.Message</small>
+                                                <span>@notification.CreatedDate.ToString("dd.MM HH:mm")</span>
+                                            </span>
+                                        </a>
+                                    }
+                            }
+                            else
+                            {
+                                <div class="notification-empty">
+                                    <i class="bi bi-bell-slash"></i>
+                                    <strong>Bildirim bulunmuyor</strong>
+                                    <span>Yeni bildirimler burada görünecek.</span>
+                                </div>
+                            }
+                        </div>
+
+                        <div class="notification-menu-footer">
+                                <form asp-controller="Notifications" asp-action="MarkAllAsRead" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit"
+                                            class="btn btn-sm btn-outline-secondary w-100"
+                                            data-loading-text="Isleniyor..."
+                                            @(notificationWidget?.UnreadCount == 0 ? "disabled" : null)>
+                                        Tümünü okundu yap
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="dropdown">
+                        <button class="user-panel dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <div class="user-avatar">@avatarText</div>
+                            <div class="user-meta">
+                                <strong>@displayName</strong>
+                                <small>@displayRole</small>
+                            </div>
+                            <i class="bi bi-chevron-down user-panel-arrow"></i>
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-end user-dropdown">
+                            <div class="user-dropdown-header">
+                                <strong>@displayName</strong>
+                                <small>@displayRole</small>
+                            </div>
+                            <div class="dropdown-divider"></div>
+                            <button type="button" class="dropdown-item" disabled>
+                                <i class="bi bi-person-circle"></i>
+                                <span>Profil yakinda</span>
+                            </button>
+                            <button type="button" class="dropdown-item" disabled>
+                                <i class="bi bi-bell"></i>
+                                <span>Bildirim tercihleri</span>
+                            </button>
+                            <div class="dropdown-divider"></div>
+                            <form asp-controller="Account" asp-action="Logout" method="post" class="logout-form dropdown-item-form">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="dropdown-item logout-dropdown-item" data-loading-text="Cikis yapiliyor...">
+                                    <i class="bi bi-box-arrow-right"></i>
+                                    <span>Cikis Yap</span>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="page-content">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+
+    <div class="toast-container position-fixed top-0 end-0 p-3 sp-toast-stack">
+        @if (!string.IsNullOrWhiteSpace(successToast))
+        {
+            <div class="toast align-items-center border-0 sp-toast sp-toast-success" role="status" aria-live="polite" aria-atomic="true" data-bs-autohide="true" data-bs-delay="3500">
+                <div class="d-flex">
+                    <div class="toast-body">
+                        <i class="bi bi-check-circle-fill"></i>
+                        <span>@successToast</span>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Kapat"></button>
+                </div>
+            </div>
+        }
+        @if (!string.IsNullOrWhiteSpace(errorToast))
+        {
+            <div class="toast align-items-center border-0 sp-toast sp-toast-danger" role="alert" aria-live="assertive" aria-atomic="true" data-bs-autohide="true" data-bs-delay="4500">
+                <div class="d-flex">
+                    <div class="toast-body">
+                        <i class="bi bi-exclamation-triangle-fill"></i>
+                        <span>@errorToast</span>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Kapat"></button>
+                </div>
+            </div>
+        }
+        @if (!string.IsNullOrWhiteSpace(infoToast))
+        {
+            <div class="toast align-items-center border-0 sp-toast sp-toast-info" role="status" aria-live="polite" aria-atomic="true" data-bs-autohide="true" data-bs-delay="3500">
+                <div class="d-flex">
+                    <div class="toast-body">
+                        <i class="bi bi-info-circle-fill"></i>
+                        <span>@infoToast</span>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Kapat"></button>
+                </div>
+            </div>
+        }
+    </div>
+
+    <partial name="_CommandPalette" />
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/global-search.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

@@ -1,0 +1,58 @@
+@model DataTableToolbarModel
+
+<form method="get" action="@Model.FormAction" class="product-filter-bar section-shell data-toolbar">
+    <div class="product-search-box data-toolbar-search">
+        <i class="bi bi-search"></i>
+        <input type="search" name="@Model.SearchName" value="@Model.SearchTerm" placeholder="@Model.SearchPlaceholder" />
+    </div>
+
+    <div class="product-filter-meta data-toolbar-actions">
+        @if (Model.ShowStatusFilter)
+        {
+            <select name="@Model.StatusName" class="form-select product-select">
+                @if (!Model.StatusValue.HasValue)
+                {
+                    <option value="" selected>@Model.AllStatusText</option>
+                }
+                else
+                {
+                    <option value="">@Model.AllStatusText</option>
+                }
+
+                @if (Model.StatusValue == true)
+                {
+                    <option value="true" selected>@Model.ActiveStatusText</option>
+                }
+                else
+                {
+                    <option value="true">@Model.ActiveStatusText</option>
+                }
+
+                @if (Model.StatusValue == false)
+                {
+                    <option value="false" selected>@Model.PassiveStatusText</option>
+                }
+                else
+                {
+                    <option value="false">@Model.PassiveStatusText</option>
+                }
+            </select>
+        }
+
+        <select name="@Model.PageSizeName" class="form-select product-select">
+            @foreach (var option in Model.PageSizeOptions)
+            {
+                if (Model.PageSize == option)
+                {
+                    <option value="@option" selected>@option / sayfa</option>
+                }
+                else
+                {
+                    <option value="@option">@option / sayfa</option>
+                }
+            }
+        </select>
+
+        <button type="submit" class="btn btn-primary data-toolbar-submit" data-loading-text="Filtreleniyor...">@Model.SubmitText</button>
+    </div>
+</form>

@@ -1,0 +1,260 @@
+@model StockPilot.Web.Models.PurchaseOrders.PurchaseOrderEditViewModel
+@using System.Text.Encodings.Web
+@{
+    ViewData["Title"] = "Satin Alma Duzenle";
+    var productOptionsHtml = string.Join(string.Empty, Model.Products.Select(x =>
+        $"<option value=\"{x.Value}\">{HtmlEncoder.Default.Encode(x.Text)}</option>"));
+    var initialItemCount = Model.PurchaseOrder.Items.Count == 0 ? 1 : Model.PurchaseOrder.Items.Count;
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Satin Alma Duzenle",
+        Description = "Tedarikci, depo ve urun kalemlerini guncelleyerek siparis planini revize edin.",
+        Actions =
+        [
+            new PageHeaderActionModel
+            {
+                Text = "Geri Don",
+                Link = Url.Action("Detail", new { id = Model.PurchaseOrder.Id }) ?? string.Empty,
+                Icon = "bi bi-arrow-left",
+                ButtonClass = "btn btn-outline-secondary module-action-btn"
+            }
+        ]
+    };
+}
+
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+<section class="panel-card module-panel">
+    <form asp-action="Edit" method="post" class="product-create-form" novalidate id="purchaseOrderEditForm">
+        @Html.AntiForgeryToken()
+        <input asp-for="PurchaseOrder.Id" type="hidden" />
+        <input type="hidden" name="PurchaseOrder.RowVersion" value="@System.Convert.ToBase64String(Model.PurchaseOrder.RowVersion ?? System.Array.Empty<byte>())" />
+        <div asp-validation-summary="All" class="alert alert-danger admin-alert validation-summary @(ViewData.ModelState.IsValid ? "d-none" : string.Empty)" role="alert"></div>
+
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <label asp-for="PurchaseOrder.SupplierId" class="form-label">Tedarikci</label>
+                <select asp-for="PurchaseOrder.SupplierId" class="form-select admin-input" asp-items="Model.Suppliers">
+                    <option value="">Tedarikci secin</option>
+                </select>
+            </div>
+            <div class="col-lg-6">
+                <label asp-for="PurchaseOrder.WarehouseId" class="form-label">Depo</label>
+                <select asp-for="PurchaseOrder.WarehouseId" class="form-select admin-input" asp-items="Model.Warehouses">
+                    <option value="">Depo secin</option>
+                </select>
+            </div>
+            <div class="col-lg-4">
+                <label asp-for="PurchaseOrder.OrderDate" class="form-label">Siparis Tarihi</label>
+                <input asp-for="PurchaseOrder.OrderDate" type="date" class="form-control admin-input" />
+            </div>
+            <div class="col-lg-4">
+                <label asp-for="PurchaseOrder.ExpectedDeliveryDate" class="form-label">Beklenen Teslim</label>
+                <input asp-for="PurchaseOrder.ExpectedDeliveryDate" type="date" class="form-control admin-input" />
+            </div>
+            <div class="col-12">
+                <label asp-for="PurchaseOrder.Notes" class="form-label">Notlar</label>
+                <textarea asp-for="PurchaseOrder.Notes" class="form-control admin-input admin-textarea" rows="4"></textarea>
+            </div>
+        </div>
+
+        <div class="filter-placeholder-note mt-4">
+            <i class="bi bi-shield-check"></i>
+            <span>Guncelleme sirasinda duplicate urun satirlari, gecersiz urunler ve pasif referanslar servis katmaninda da tekrar dogrulanir.</span>
+        </div>
+
+        <div class="panel-card order-builder-card mt-4">
+            <div class="panel-header border-0 pb-0">
+                <div>
+                    <h3>Kalemler</h3>
+                    <p>Fiyat, miktar ve urun satirlarini duzenleyin.</p>
+                </div>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="addPurchaseEditItemBtn">
+                    <i class="bi bi-plus-circle"></i>
+                    <span>Satir Ekle</span>
+                </button>
+            </div>
+            <div class="table-responsive mt-4">
+                <table class="table admin-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Urun</th>
+                            <th style="width: 140px;">Miktar</th>
+                            <th style="width: 180px;">Birim Fiyat</th>
+                            <th style="width: 180px;">Satir Toplami</th>
+                            <th style="width: 120px;">Islem</th>
+                        </tr>
+                    </thead>
+                    <tbody id="purchaseEditItemsBody">
+                        @for (var i = 0; i < initialItemCount; i++)
+                        {
+                            var item = Model.PurchaseOrder.Items.Count > i ? Model.PurchaseOrder.Items[i] : new StockPilot.Application.PurchaseOrders.Dtos.UpdatePurchaseOrderItemDto();
+                            <tr class="purchase-edit-item-row">
+                                <td>
+                                    <input type="hidden" name="PurchaseOrder.Items[@i].Id" value="@item.Id" />
+                                    <select name="PurchaseOrder.Items[@i].ProductId" class="form-select admin-input purchase-edit-product-select">
+                                        <option value="">Urun secin</option>
+                                        @foreach (var product in Model.Products)
+                                        {
+                                            if (item.ProductId.ToString() == product.Value)
+                                            {
+                                                <option value="@product.Value" selected>@product.Text</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="@product.Value">@product.Text</option>
+                                            }
+                                        }
+                                    </select>
+                                </td>
+                                <td><input name="PurchaseOrder.Items[@i].Quantity" value="@(item.Quantity == 0 ? string.Empty : item.Quantity)" type="number" min="1" class="form-control admin-input purchase-edit-quantity-input" /></td>
+                                <td><input name="PurchaseOrder.Items[@i].UnitPrice" value="@(item.UnitPrice == 0 ? string.Empty : item.UnitPrice.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))" type="number" min="0" step="0.01" class="form-control admin-input purchase-edit-price-input" /></td>
+                                <td><input value="@((item.Quantity * item.UnitPrice).ToString("N2")) TL" class="form-control admin-input purchase-edit-line-total" readonly /></td>
+                                <td><button type="button" class="btn btn-outline-danger btn-sm purchase-edit-remove-row">Satir Sil</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="order-summary-bar">
+                <div class="order-summary-item">
+                    <span>Genel Toplam</span>
+                    <strong id="purchaseEditGrandTotal">0,00 TL</strong>
+                </div>
+            </div>
+        </div>
+
+        <div class="product-form-actions">
+            <button type="submit" class="btn btn-dark px-4">
+                <i class="bi bi-check2-circle"></i>
+                <span>Guncelle</span>
+            </button>
+            <a asp-action="Detail" asp-route-id="@Model.PurchaseOrder.Id" class="btn btn-outline-secondary px-4">Iptal</a>
+        </div>
+    </form>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (() => {
+            const productOptionsHtml = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(productOptionsHtml));
+            const body = document.getElementById('purchaseEditItemsBody');
+            const addButton = document.getElementById('addPurchaseEditItemBtn');
+            const totalElement = document.getElementById('purchaseEditGrandTotal');
+            const form = document.getElementById('purchaseOrderEditForm');
+            const submitButton = form?.querySelector('button[type="submit"]');
+
+            function formatCurrency(value) {
+                return `${value.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL`;
+            }
+
+            function getRowTotal(row) {
+                const quantity = Number(row.querySelector('.purchase-edit-quantity-input')?.value || 0);
+                const unitPrice = Number(row.querySelector('.purchase-edit-price-input')?.value || 0);
+                return quantity * unitPrice;
+            }
+
+            function updateTotals() {
+                let total = 0;
+                body.querySelectorAll('.purchase-edit-item-row').forEach(row => {
+                    const rowTotal = getRowTotal(row);
+                    const totalInput = row.querySelector('.purchase-edit-line-total');
+                    if (totalInput) {
+                        totalInput.value = formatCurrency(rowTotal);
+                    }
+                    total += rowTotal;
+                });
+
+                totalElement.textContent = formatCurrency(total);
+            }
+
+            function validateUniqueProducts() {
+                const selectedValues = [...body.querySelectorAll('.purchase-edit-product-select')]
+                    .map(select => select.value)
+                    .filter(Boolean);
+
+                return new Set(selectedValues).size === selectedValues.length;
+            }
+
+            function reindexRows() {
+                body.querySelectorAll('.purchase-edit-item-row').forEach((row, index) => {
+                    row.querySelector('input[type="hidden"]')?.setAttribute('name', `PurchaseOrder.Items[${index}].Id`);
+                    row.querySelector('.purchase-edit-product-select')?.setAttribute('name', `PurchaseOrder.Items[${index}].ProductId`);
+                    row.querySelector('.purchase-edit-quantity-input')?.setAttribute('name', `PurchaseOrder.Items[${index}].Quantity`);
+                    row.querySelector('.purchase-edit-price-input')?.setAttribute('name', `PurchaseOrder.Items[${index}].UnitPrice`);
+                });
+            }
+
+            function createRow(index) {
+                const row = document.createElement('tr');
+                row.className = 'purchase-edit-item-row';
+                row.innerHTML = `
+                    <td>
+                        <input type="hidden" name="PurchaseOrder.Items[${index}].Id" value="" />
+                        <select name="PurchaseOrder.Items[${index}].ProductId" class="form-select admin-input purchase-edit-product-select">
+                            <option value="">Urun secin</option>
+                            ${productOptionsHtml}
+                        </select>
+                    </td>
+                    <td><input name="PurchaseOrder.Items[${index}].Quantity" type="number" min="1" class="form-control admin-input purchase-edit-quantity-input" /></td>
+                    <td><input name="PurchaseOrder.Items[${index}].UnitPrice" type="number" min="0" step="0.01" class="form-control admin-input purchase-edit-price-input" /></td>
+                    <td><input value="${formatCurrency(0)}" class="form-control admin-input purchase-edit-line-total" readonly /></td>
+                    <td><button type="button" class="btn btn-outline-danger btn-sm purchase-edit-remove-row">Satir Sil</button></td>
+                `;
+                return row;
+            }
+
+            addButton?.addEventListener('click', () => {
+                body.appendChild(createRow(body.querySelectorAll('.purchase-edit-item-row').length));
+                updateTotals();
+            });
+
+            body?.addEventListener('click', (event) => {
+                const target = event.target;
+                if (!(target instanceof HTMLElement) || !target.classList.contains('purchase-edit-remove-row')) {
+                    return;
+                }
+
+                const rows = body.querySelectorAll('.purchase-edit-item-row');
+                if (rows.length === 1) {
+                    rows[0].querySelector('.purchase-edit-product-select').value = '';
+                    rows[0].querySelector('.purchase-edit-quantity-input').value = '';
+                    rows[0].querySelector('.purchase-edit-price-input').value = '';
+                    rows[0].querySelector('input[type="hidden"]').value = '';
+                } else {
+                    target.closest('.purchase-edit-item-row')?.remove();
+                    reindexRows();
+                }
+
+                updateTotals();
+            });
+
+            body?.addEventListener('input', (event) => {
+                const target = event.target;
+                if (!(target instanceof HTMLElement)) {
+                    return;
+                }
+
+                if (target.classList.contains('purchase-edit-quantity-input') || target.classList.contains('purchase-edit-price-input')) {
+                    updateTotals();
+                }
+            });
+
+            form?.addEventListener('submit', (event) => {
+                if (!validateUniqueProducts()) {
+                    event.preventDefault();
+                    alert('Ayni urun satin alma siparisinde birden fazla kez eklenemez.');
+                    return;
+                }
+
+                if (submitButton) {
+                    submitButton.disabled = true;
+                    submitButton.classList.add('disabled');
+                }
+            });
+
+            updateTotals();
+        })();
+    </script>
+}

@@ -1,0 +1,28 @@
+@model PageHeaderModel
+
+<section class="module-hero section-shell">
+    <div class="module-hero-bar">
+        <div class="module-hero-copy">
+            <span class="section-kicker">StockPilot ERP</span>
+            <h2 class="module-title">@Model.Title</h2>
+            <p class="module-text">@Model.Description</p>
+        </div>
+        <div class="module-action-group" role="group" aria-label="@Model.Title aksiyonlari">
+            @if (!string.IsNullOrWhiteSpace(Model.PrimaryButtonText) && !string.IsNullOrWhiteSpace(Model.PrimaryButtonLink))
+            {
+                <a href="@Model.PrimaryButtonLink" class="btn btn-primary module-action-btn">
+                    <i class="@Model.PrimaryButtonIcon"></i>
+                    <span>@Model.PrimaryButtonText</span>
+                </a>
+            }
+
+            @foreach (var action in Model.Actions)
+            {
+                <a href="@action.Link" class="@action.ButtonClass">
+                    <i class="@action.Icon"></i>
+                    <span>@action.Text</span>
+                </a>
+            }
+        </div>
+    </div>
+</section>

@@ -1,0 +1,247 @@
+@model StockPilot.Shared.Models.PagedResult<StockPilot.Application.Products.Dtos.ProductListDto>
+@{
+    ViewData["Title"] = "Urunler";
+    var filter = ViewBag.Filter as StockPilot.Application.Products.Dtos.ProductFilterDto ?? new StockPilot.Application.Products.Dtos.ProductFilterDto();
+    var pageSize = filter.PageSize <= 0 ? 10 : filter.PageSize;
+    var successMessage = TempData["SuccessMessage"] as string;
+    var errorMessage = TempData["ErrorMessage"] as string;
+    var hasFilters = !string.IsNullOrWhiteSpace(filter.SearchTerm) || filter.IsActive.HasValue || filter.CategoryId.HasValue || filter.BrandId.HasValue || filter.SupplierId.HasValue;
+}
+
+<section class="module-hero">
+    <div class="module-hero-bar">
+        <div>
+            <span class="section-kicker">StockPilot ERP</span>
+            <h2 class="module-title">Urunler</h2>
+            <p class="module-text">Katalogdaki urunleri arayabilir, durumlarini izleyebilir ve yeni urun kayitlarini merkezi yapida yonetebilirsiniz.</p>
+        </div>
+        <div class="module-action-group">
+            <a asp-action="Create" class="btn btn-primary module-action-btn">
+                <i class="bi bi-plus-circle"></i>
+                <span>Yeni Urun</span>
+            </a>
+            <a asp-action="Deleted" class="btn btn-outline-secondary module-action-btn">
+                <i class="bi bi-archive"></i>
+                <span>Silinenler</span>
+            </a>
+        </div>
+    </div>
+</section>
+
+@if (!string.IsNullOrWhiteSpace(successMessage))
+{
+    <div class="alert alert-success admin-alert mb-4" role="alert">
+        <i class="bi bi-check-circle-fill"></i>
+        <span>@successMessage</span>
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-danger admin-alert mb-4" role="alert">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>@errorMessage</span>
+    </div>
+}
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Urun Listesi</h3>
+            <p>Arama ve sayfalama destekli urun listeleme ekrani.</p>
+        </div>
+        <span class="panel-tag">@Model.TotalCount kayit</span>
+    </div>
+
+    <form method="get" class="product-filter-bar">
+        <div class="product-search-box">
+            <i class="bi bi-search"></i>
+            <input type="search" name="SearchTerm" value="@filter.SearchTerm" placeholder="SKU, barkod veya urun adi ara..." />
+        </div>
+
+        <div class="product-filter-meta">
+            <select name="IsActive" class="form-select product-select">
+                @if (!filter.IsActive.HasValue)
+                {
+                    <option value="" selected>Tum Durumlar</option>
+                }
+                else
+                {
+                    <option value="">Tum Durumlar</option>
+                }
+
+                @if (filter.IsActive == true)
+                {
+                    <option value="true" selected>Aktif</option>
+                }
+                else
+                {
+                    <option value="true">Aktif</option>
+                }
+
+                @if (filter.IsActive == false)
+                {
+                    <option value="false" selected>Pasif</option>
+                }
+                else
+                {
+                    <option value="false">Pasif</option>
+                }
+            </select>
+
+            <select name="PageSize" class="form-select product-select">
+                @if (pageSize == 10)
+                {
+                    <option value="10" selected>10 / sayfa</option>
+                }
+                else
+                {
+                    <option value="10">10 / sayfa</option>
+                }
+
+                @if (pageSize == 20)
+                {
+                    <option value="20" selected>20 / sayfa</option>
+                }
+                else
+                {
+                    <option value="20">20 / sayfa</option>
+                }
+
+                @if (pageSize == 50)
+                {
+                    <option value="50" selected>50 / sayfa</option>
+                }
+                else
+                {
+                    <option value="50">50 / sayfa</option>
+                }
+            </select>
+
+            <button type="submit" class="btn btn-primary px-4" data-loading-text="Filtreleniyor...">Filtrele</button>
+        </div>
+    </form>
+
+    <div class="filter-placeholder-note">
+        <i class="bi bi-funnel"></i>
+        <span>Kategori, marka ve tedarikci filtre alanlari bu sprintin sonraki adimlarinda canli seceneklerle genisletilecek.</span>
+    </div>
+
+    @if (!Model.Items.Any())
+    {
+        <div class="empty-state">
+            <div class="empty-state-icon">
+                <i class="bi bi-inboxes"></i>
+            </div>
+            <h3>@(hasFilters ? "Filtrelerinize uygun urun bulunamadi." : "Henuz urun eklenmedi.")</h3>
+            <p>
+                @(hasFilters
+                    ? "Arama veya durum filtrelerini guncelleyerek tekrar deneyin."
+                    : "Veritabaninda listelenecek bir urun kaydi bulunamadi. Ilk urunler eklendiginde bu alanda gorunecek.")
+            </p>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle product-table mb-0">
+                <thead>
+                    <tr>
+                        <th>SKU</th>
+                        <th>Barkod</th>
+                        <th>Urun Adi</th>
+                        <th>Kategori</th>
+                        <th>Marka</th>
+                        <th>Tedarikci</th>
+                        <th>Satis Fiyati</th>
+                        <th>Durum</th>
+                        <th>Islemler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Items)
+                    {
+                        var deleteModal = new ConfirmModalModel
+                        {
+                            Id = $"delete-product-{item.Id}",
+                            Title = "Urunu Sil",
+                            Message = "Bu urunu silmek istediginize emin misiniz?",
+                            ConfirmText = "Sil",
+                            ConfirmButtonClass = "btn btn-danger",
+                            FormAction = Url.Action("Delete") ?? string.Empty,
+                            HiddenInputs = new Dictionary<string, string>
+                            {
+                                ["id"] = item.Id.ToString()
+                            }
+                        };
+
+                        <tr>
+                            <td><strong>@item.SKU</strong></td>
+                            <td>@(string.IsNullOrWhiteSpace(item.Barcode) ? "-" : item.Barcode)</td>
+                            <td>
+                                <div class="product-name-cell">
+                                    <strong>@item.Name</strong>
+                                    <small>Olusturma: @item.CreatedDate.ToString("dd.MM.yyyy")</small>
+                                </div>
+                            </td>
+                            <td>@item.CategoryName</td>
+                            <td>@item.BrandName</td>
+                            <td>@item.SupplierName</td>
+                            <td class="currency-cell">@item.SalePrice.ToString("N2") TL</td>
+                            <td>
+                                <span class="badge-soft @(item.IsActive ? "badge-green" : "badge-amber")">
+                                    @(item.IsActive ? "Aktif" : "Pasif")
+                                </span>
+                            </td>
+                            <td>
+                                <div class="dropdown">
+                                    <button class="btn btn-outline-secondary btn-sm table-action-trigger" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Urun aksiyonlari">
+                                        <i class="bi bi-three-dots"></i>
+                                    </button>
+                                    <div class="dropdown-menu dropdown-menu-end table-action-menu">
+                                        <a asp-action="Detail" asp-route-id="@item.Id" class="dropdown-item">
+                                            <i class="bi bi-eye"></i>
+                                            <span>Detay</span>
+                                        </a>
+                                        <a asp-action="Edit" asp-route-id="@item.Id" class="dropdown-item">
+                                            <i class="bi bi-pencil-square"></i>
+                                            <span>Duzenle</span>
+                                        </a>
+                                        <button type="button" class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#@deleteModal.Id">
+                                            <i class="bi bi-trash3"></i>
+                                            <span>Sil</span>
+                                        </button>
+                                    </div>
+                                </div>
+                                <partial name="Components/_ConfirmModal" model="deleteModal" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.TotalPages > 1)
+        {
+            <nav aria-label="Urun sayfalama" class="pagination-wrap">
+                <ul class="pagination mb-0">
+                    @for (var i = 1; i <= Model.TotalPages; i++)
+                    {
+                        <li class="page-item @(i == Model.Page ? "active" : string.Empty)">
+                            <a class="page-link" asp-action="Index"
+                               asp-route-SearchTerm="@filter.SearchTerm"
+                               asp-route-CategoryId="@filter.CategoryId"
+                               asp-route-BrandId="@filter.BrandId"
+                               asp-route-SupplierId="@filter.SupplierId"
+                               asp-route-IsActive="@filter.IsActive"
+                               asp-route-Page="@i"
+                               asp-route-PageSize="@pageSize">
+                                @i
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        }
+    }
+</section>

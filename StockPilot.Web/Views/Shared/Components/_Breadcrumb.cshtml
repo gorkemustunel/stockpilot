@@ -1,0 +1,19 @@
+@model BreadcrumbModel
+
+<nav aria-label="breadcrumb" class="sp-breadcrumb-wrap">
+    <ol class="breadcrumb sp-breadcrumb mb-0">
+        @foreach (var item in Model.Items)
+        {
+            if (item.IsActive)
+            {
+                <li class="breadcrumb-item active" aria-current="page">@item.Text</li>
+            }
+            else
+            {
+                <li class="breadcrumb-item">
+                    <a asp-controller="@item.Controller" asp-action="@item.Action">@item.Text</a>
+                </li>
+            }
+        }
+    </ol>
+</nav>

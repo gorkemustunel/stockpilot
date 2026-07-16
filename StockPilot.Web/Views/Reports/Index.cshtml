@@ -1,0 +1,41 @@
+@model StockPilot.Web.Models.Reports.ReportsIndexViewModel
+@{
+    ViewData["Title"] = "Raporlar";
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Raporlar",
+        Description = "Operasyonel ve finansal raporlari tek modulde toplayin, filtreleyin ve Excel olarak disari alin."
+    };
+
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Raporlar", IsActive = true }
+        ]
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+<section class="row g-4">
+    @foreach (var card in Model.Cards)
+    {
+        <div class="col-12 col-md-6 col-xl-4">
+            <article class="panel-card h-100">
+                <div class="panel-header">
+                    <div>
+                        <h3>@card.Title</h3>
+                        <p>@card.Description</p>
+                    </div>
+                    <span class="panel-tag"><i class="@card.Icon"></i></span>
+                </div>
+                <div class="d-flex justify-content-end mt-3">
+                    <a asp-controller="Reports" asp-action="@card.ActionName" class="btn btn-dark">Raporu Ac</a>
+                </div>
+            </article>
+        </div>
+    }
+</section>

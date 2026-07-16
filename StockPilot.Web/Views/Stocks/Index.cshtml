@@ -1,0 +1,210 @@
+@model StockPilot.Shared.Models.PagedResult<StockPilot.Application.Stocks.Dtos.StockListDto>
+@using Microsoft.AspNetCore.Mvc.Rendering
+@{
+    ViewData["Title"] = "Stoklar";
+    var filter = ViewBag.Filter as StockPilot.Application.Stocks.Dtos.StockFilterDto ?? new StockPilot.Application.Stocks.Dtos.StockFilterDto();
+    var warehouses = ViewBag.Warehouses as IReadOnlyList<SelectListItem> ?? [];
+    var pageSize = filter.PageSize <= 0 ? 10 : filter.PageSize;
+    var successMessage = TempData["SuccessMessage"] as string;
+    var errorMessage = TempData["ErrorMessage"] as string;
+    var hasFilters = !string.IsNullOrWhiteSpace(filter.SearchTerm) || filter.WarehouseId.HasValue || filter.IsCritical.HasValue;
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = "Stoklar",
+        Description = "Urunlerin depo bazli mevcut stok miktarlarini yonetin.",
+        PrimaryButtonText = "Stok Girisi Yap",
+        PrimaryButtonLink = Url.Action("Create", "StockMovements", new { movementType = StockPilot.Domain.Enums.StockMovementType.In }) ?? string.Empty
+    };
+
+    var toolbar = new DataTableToolbarModel
+    {
+        FormAction = Url.Action("Index") ?? string.Empty,
+        SearchTerm = filter.SearchTerm ?? string.Empty,
+        SearchPlaceholder = "SKU veya urun adi ara...",
+        PageSize = pageSize
+    };
+
+    var emptyState = new EmptyStateModel
+    {
+        Icon = "bi bi-boxes",
+        Title = hasFilters ? "Filtrelerinize uygun stok kaydi bulunamadi." : "Henuz stok kaydi bulunmuyor.",
+        Description = hasFilters
+            ? "Arama ve filtre secimlerini degistirerek tekrar deneyin."
+            : "Urunler depolara baglandiginda stok kayitlari bu alanda listelenecek.",
+        ActionText = hasFilters ? null : "Stok Girisi Yap",
+        ActionLink = hasFilters ? null : Url.Action("Create", "StockMovements", new { movementType = StockPilot.Domain.Enums.StockMovementType.In })
+    };
+}
+
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+@if (!string.IsNullOrWhiteSpace(successMessage))
+{
+    <div class="alert alert-success admin-alert mb-4" role="alert">
+        <i class="bi bi-check-circle-fill"></i>
+        <span>@successMessage</span>
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-danger admin-alert mb-4" role="alert">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>@errorMessage</span>
+    </div>
+}
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Stok Listesi</h3>
+            <p>Depo, miktar ve kritik seviyeye gore stok takibini tek ekrandan yonetin.</p>
+        </div>
+        <span class="panel-tag">@Model.TotalCount kayit</span>
+    </div>
+
+    <partial name="Components/_DataTableToolbar" model="toolbar" />
+
+    <form method="get" action="@Url.Action("Index")" class="row g-3 mt-1 mb-4">
+        <input type="hidden" name="SearchTerm" value="@filter.SearchTerm" />
+        <div class="col-xl-4 col-md-6">
+            <select name="WarehouseId" class="form-select product-select">
+                <option value="">Tum Depolar</option>
+                @foreach (var warehouse in warehouses)
+                {
+                    if (filter.WarehouseId?.ToString() == warehouse.Value)
+                    {
+                        <option value="@warehouse.Value" selected>@warehouse.Text</option>
+                    }
+                    else
+                    {
+                        <option value="@warehouse.Value">@warehouse.Text</option>
+                    }
+                }
+            </select>
+        </div>
+        <div class="col-xl-4 col-md-6">
+            <select name="IsCritical" class="form-select product-select">
+                @if (!filter.IsCritical.HasValue)
+                {
+                    <option value="" selected>Tum Durumlar</option>
+                }
+                else
+                {
+                    <option value="">Tum Durumlar</option>
+                }
+                @if (filter.IsCritical == true)
+                {
+                    <option value="true" selected>Kritik</option>
+                }
+                else
+                {
+                    <option value="true">Kritik</option>
+                }
+                @if (filter.IsCritical == false)
+                {
+                    <option value="false" selected>Normal</option>
+                }
+                else
+                {
+                    <option value="false">Normal</option>
+                }
+            </select>
+        </div>
+        <div class="col-xl-4 col-md-12 d-flex gap-2">
+            <input type="hidden" name="PageSize" value="@pageSize" />
+            <button type="submit" class="btn btn-outline-secondary flex-fill" data-loading-text="Filtreleniyor...">Ek Filtreleri Uygula</button>
+            <a asp-action="Index" class="btn btn-outline-dark">Temizle</a>
+        </div>
+    </form>
+
+    @if (!Model.Items.Any())
+    {
+        <partial name="Components/_EmptyState" model="emptyState" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table admin-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>SKU</th>
+                        <th>Urun</th>
+                        <th>Depo</th>
+                        <th>Miktar</th>
+                        <th>Kritik Seviye</th>
+                        <th>Durum</th>
+                        <th>Son Guncelleme</th>
+                        <th>Islemler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Items)
+                    {
+                        var stockStatus = new StatusBadgeModel
+                        {
+                            Variant = item.IsCritical ? StatusBadgeVariant.Passive : StatusBadgeVariant.Active,
+                            Text = item.IsCritical ? "Kritik" : "Normal"
+                        };
+
+                        <tr>
+                            <td><strong>@item.SKU</strong></td>
+                            <td>@item.ProductName</td>
+                            <td>@item.WarehouseName</td>
+                            <td class="number-cell">@item.Quantity</td>
+                            <td class="number-cell">@item.CriticalStockLevel</td>
+                            <td>
+                                <partial name="Components/_StatusBadge" model="stockStatus" />
+                            </td>
+                            <td class="date-cell">@(item.UpdatedDate?.ToString("dd.MM.yyyy HH:mm") ?? "-")</td>
+                            <td>
+                                <div class="dropdown">
+                                    <button class="btn btn-outline-secondary btn-sm table-action-trigger" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Stok aksiyonlari">
+                                        <i class="bi bi-three-dots"></i>
+                                    </button>
+                                    <div class="dropdown-menu dropdown-menu-end table-action-menu">
+                                        <a asp-action="Detail" asp-route-id="@item.Id" class="dropdown-item">
+                                            <i class="bi bi-eye"></i>
+                                            <span>Detay</span>
+                                        </a>
+                                        <a asp-action="Create"
+                                           asp-controller="StockMovements"
+                                           asp-route-productId="@item.ProductId"
+                                           asp-route-warehouseId="@item.WarehouseId"
+                                           asp-route-movementType="@StockPilot.Domain.Enums.StockMovementType.Adjustment"
+                                           class="dropdown-item">
+                                            <i class="bi bi-sliders"></i>
+                                            <span>Stok Duzelt</span>
+                                        </a>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.TotalPages > 1)
+        {
+            <nav aria-label="Stok sayfalama" class="pagination-wrap">
+                <ul class="pagination mb-0">
+                    @for (var i = 1; i <= Model.TotalPages; i++)
+                    {
+                        <li class="page-item @(i == Model.Page ? "active" : string.Empty)">
+                            <a class="page-link" asp-action="Index"
+                               asp-route-SearchTerm="@filter.SearchTerm"
+                               asp-route-WarehouseId="@filter.WarehouseId"
+                               asp-route-IsCritical="@filter.IsCritical"
+                               asp-route-Page="@i"
+                               asp-route-PageSize="@pageSize">
+                                @i
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        }
+    }
+</section>

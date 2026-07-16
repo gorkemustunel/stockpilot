@@ -1,0 +1,36 @@
+@model dynamic
+@{
+    var data = Model.Report.Data;
+    var filter = Model.Report.Filter;
+}
+
+@if (data.TotalPages > 1)
+{
+    <nav aria-label="Rapor sayfalama" class="pagination-wrap report-pagination-wrap">
+        <ul class="pagination mb-0">
+            @for (var i = 1; i <= data.TotalPages; i++)
+            {
+                <li class="page-item @(i == data.Page ? "active" : string.Empty)">
+                    <a class="page-link"
+                       asp-action="@Model.ActionName"
+                       asp-route-SearchTerm="@filter.SearchTerm"
+                       asp-route-DateFrom="@filter.DateFrom?.ToString("yyyy-MM-dd")"
+                       asp-route-DateTo="@filter.DateTo?.ToString("yyyy-MM-dd")"
+                       asp-route-WarehouseId="@filter.WarehouseId"
+                       asp-route-ProductId="@filter.ProductId"
+                       asp-route-CategoryId="@filter.CategoryId"
+                       asp-route-BrandId="@filter.BrandId"
+                       asp-route-SupplierId="@filter.SupplierId"
+                       asp-route-OrderStatus="@filter.OrderStatus?.ToString()"
+                       asp-route-ReturnStatus="@filter.ReturnStatus?.ToString()"
+                       asp-route-StockMovementType="@filter.StockMovementType?.ToString()"
+                       asp-route-IsCritical="@filter.IsCritical"
+                       asp-route-Page="@i"
+                       asp-route-PageSize="@filter.PageSize">
+                        @i
+                    </a>
+                </li>
+            }
+        </ul>
+    </nav>
+}

@@ -1,0 +1,263 @@
+@model StockPilot.Application.Products.Dtos.ProductDetailDto
+@{
+    ViewData["Title"] = "Urun Detay";
+
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Urunler", Controller = "Products", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Detay", IsActive = true }
+        ]
+    };
+
+    var heroMeta = new[]
+    {
+        $"SKU: {Model.SKU}",
+        $"Barkod: {(string.IsNullOrWhiteSpace(Model.Barcode) ? "-" : Model.Barcode)}",
+        $"Kategori: {Model.CategoryName}",
+        $"Marka: {Model.BrandName}",
+        $"Tedarikci: {Model.SupplierName}"
+    };
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = Model.Name,
+        Description = string.Join(" | ", heroMeta)
+    };
+
+    var statusBadge = new StatusBadgeModel
+    {
+        Variant = Model.IsActive ? StatusBadgeVariant.Active : StatusBadgeVariant.Passive,
+        AdditionalClass = "category-state-badge"
+    };
+
+    var statCards = new[]
+    {
+        new StatCardModel
+        {
+            Icon = "bi bi-currency-dollar",
+            Title = "Satis Fiyati",
+            Value = $"{Model.SalePrice:N2} TL",
+            Description = "Guncel satis fiyati.",
+            Color = "primary"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-wallet2",
+            Title = "Alis Fiyati",
+            Value = $"{Model.PurchasePrice:N2} TL",
+            Description = "Kayitli alis maliyeti.",
+            Color = "info"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-graph-up-arrow",
+            Title = "Kar",
+            Value = $"{Model.ProfitAmount:N2} TL",
+            Description = "Satis ve alis farki.",
+            Color = "success"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-percent",
+            Title = "Kar %",
+            Value = $"{Model.ProfitRate:N2}%",
+            Description = "Maliyet bazli kar orani.",
+            Color = "warning"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-receipt",
+            Title = "KDV Dahil",
+            Value = $"{Model.PriceWithVat:N2} TL",
+            Description = "KDV eklenmis satis fiyati.",
+            Color = "primary"
+        },
+        new StatCardModel
+        {
+            Icon = "bi bi-exclamation-diamond",
+            Title = "Kritik Stok",
+            Value = Model.CriticalStockLevel.ToString(),
+            Description = "Minimum izleme seviyesi.",
+            Color = "warning"
+        }
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+
+<section class="category-detail-shell">
+    <partial name="Components/_PageHeader" model="pageHeader" />
+    <div class="category-detail-state">
+        <partial name="Components/_StatusBadge" model="statusBadge" />
+    </div>
+</section>
+
+<section class="panel-card module-panel product-detail-hero mb-4">
+    <div class="product-detail-hero-grid">
+        <div>
+            <span class="section-kicker">SKU</span>
+            <strong>@Model.SKU</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Barkod</span>
+            <strong>@(string.IsNullOrWhiteSpace(Model.Barcode) ? "-" : Model.Barcode)</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Kategori</span>
+            <strong>@Model.CategoryName</strong>
+        </div>
+        <div>
+            <span class="section-kicker">Marka</span>
+            <strong>@Model.BrandName</strong>
+        </div>
+        <div class="product-detail-supplier">
+            <span class="section-kicker">Tedarikci</span>
+            <strong>@Model.SupplierName</strong>
+        </div>
+    </div>
+</section>
+
+<section class="row g-4 mb-4 entity-overview-row">
+    @foreach (var statCard in statCards)
+    {
+        <div class="col-xxl-2 col-lg-4 col-md-6">
+            <partial name="Components/_StatCard" model="statCard" />
+        </div>
+    }
+</section>
+
+<section class="panel-card module-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Urun Yasam Dongusu</h3>
+            <p>Urunun temel, referans, fiyat ve operasyon bilgilerini tek akista inceleyin.</p>
+        </div>
+        <span class="panel-tag">Merkez ekran</span>
+    </div>
+
+    <div class="accordion sp-accordion" id="productDetailAccordion">
+        <div class="accordion-item">
+            <h2 class="accordion-header" id="headingBasic">
+                <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#collapseBasic" aria-expanded="true" aria-controls="collapseBasic">
+                    Temel Bilgiler
+                </button>
+            </h2>
+            <div id="collapseBasic" class="accordion-collapse collapse show" aria-labelledby="headingBasic" data-bs-parent="#productDetailAccordion">
+                <div class="accordion-body">
+                    <div class="product-detail-grid">
+                        <div><span class="section-kicker">SKU</span><strong>@Model.SKU</strong></div>
+                        <div><span class="section-kicker">Barkod</span><strong>@(string.IsNullOrWhiteSpace(Model.Barcode) ? "-" : Model.Barcode)</strong></div>
+                        <div><span class="section-kicker">Urun Adi</span><strong>@Model.Name</strong></div>
+                        <div class="product-detail-full"><span class="section-kicker">Aciklama</span><strong>@(string.IsNullOrWhiteSpace(Model.Description) ? "-" : Model.Description)</strong></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="accordion-item">
+            <h2 class="accordion-header" id="headingReferences">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseReferences" aria-expanded="false" aria-controls="collapseReferences">
+                    Referans Bilgileri
+                </button>
+            </h2>
+            <div id="collapseReferences" class="accordion-collapse collapse" aria-labelledby="headingReferences" data-bs-parent="#productDetailAccordion">
+                <div class="accordion-body">
+                    <div class="product-detail-grid">
+                        <div><span class="section-kicker">Kategori</span><strong>@Model.CategoryName</strong></div>
+                        <div><span class="section-kicker">Marka</span><strong>@Model.BrandName</strong></div>
+                        <div><span class="section-kicker">Tedarikci</span><strong>@Model.SupplierName</strong></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="accordion-item">
+            <h2 class="accordion-header" id="headingPrices">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapsePrices" aria-expanded="false" aria-controls="collapsePrices">
+                    Fiyat Bilgileri
+                </button>
+            </h2>
+            <div id="collapsePrices" class="accordion-collapse collapse" aria-labelledby="headingPrices" data-bs-parent="#productDetailAccordion">
+                <div class="accordion-body">
+                    <div class="product-detail-grid">
+                        <div><span class="section-kicker">Alis</span><strong>@Model.PurchasePrice.ToString("N2") TL</strong></div>
+                        <div><span class="section-kicker">Satis</span><strong>@Model.SalePrice.ToString("N2") TL</strong></div>
+                        <div><span class="section-kicker">KDV</span><strong>@Model.VatRate.ToString("N2")%</strong></div>
+                        <div><span class="section-kicker">KDV Dahil</span><strong>@Model.PriceWithVat.ToString("N2") TL</strong></div>
+                        <div><span class="section-kicker">Kar</span><strong>@Model.ProfitAmount.ToString("N2") TL</strong></div>
+                        <div><span class="section-kicker">Kar %</span><strong>@Model.ProfitRate.ToString("N2")%</strong></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="accordion-item">
+            <h2 class="accordion-header" id="headingStock">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseStock" aria-expanded="false" aria-controls="collapseStock">
+                    Stok Bilgileri
+                </button>
+            </h2>
+            <div id="collapseStock" class="accordion-collapse collapse" aria-labelledby="headingStock" data-bs-parent="#productDetailAccordion">
+                <div class="accordion-body">
+                    <div class="product-detail-grid mb-3">
+                        <div><span class="section-kicker">Kritik Stok</span><strong>@Model.CriticalStockLevel</strong></div>
+                    </div>
+                    <div class="alert alert-info admin-alert mb-0" role="alert">
+                        <i class="bi bi-info-circle-fill"></i>
+                        <span>Stok hareketleri Sprint 4 ile birlikte bu alanda gosterilecektir.</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="accordion-item">
+            <h2 class="accordion-header" id="headingTimeline">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseTimeline" aria-expanded="false" aria-controls="collapseTimeline">
+                    Timeline
+                </button>
+            </h2>
+            <div id="collapseTimeline" class="accordion-collapse collapse" aria-labelledby="headingTimeline" data-bs-parent="#productDetailAccordion">
+                <div class="accordion-body">
+                    @if (Model.Timeline.Any())
+                    {
+                        <div class="activity-feed">
+                            @foreach (var item in Model.Timeline)
+                            {
+                                <article class="activity-item">
+                                    <div class="activity-icon">
+                                        <i class="@item.Icon"></i>
+                                    </div>
+                                    <div class="activity-body">
+                                        <div class="activity-meta">
+                                            <strong>@item.UserName</strong>
+                                            <span>@item.Role</span>
+                                            <time>@item.TimestampUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</time>
+                                        </div>
+                                        <h4>@item.Title</h4>
+                                        <p>@item.Description</p>
+                                    </div>
+                                </article>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="product-timeline">
+                            <div class="product-timeline-item">
+                                <span class="section-kicker">Olusturulma Tarihi</span>
+                                <strong>@Model.CreatedDate.ToString("dd.MM.yyyy HH:mm")</strong>
+                            </div>
+                            <div class="product-timeline-item">
+                                <span class="section-kicker">Son Guncelleme</span>
+                                <strong>@(Model.UpdatedDate?.ToString("dd.MM.yyyy HH:mm") ?? "Henuz guncellenmedi")</strong>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
