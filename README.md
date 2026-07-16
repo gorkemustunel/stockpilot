@@ -2,6 +2,8 @@
 
 StockPilot is a layered ASP.NET Core MVC application for warehouse, order, return, and stock operations. It is designed to keep the core business flows clear and maintainable while staying practical for day-to-day ERP-style work.
 
+Turkish documentation: [README.tr.md](README.tr.md)
+
 ## Core Modules
 
 - Authentication and role-based access
