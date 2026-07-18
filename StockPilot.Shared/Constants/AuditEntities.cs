@@ -15,6 +15,7 @@ public static class AuditEntities
     public const string StockAdjustment = "StockAdjustment";
     public const string ExcelImport = "ExcelImport";
     public const string Audit = "Audit";
+    public const string Settings = "Settings";
     public const string Workflow = "Workflow";
     public const string Notification = "Notification";
 }

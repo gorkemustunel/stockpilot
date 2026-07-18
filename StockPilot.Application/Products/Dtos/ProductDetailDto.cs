@@ -5,6 +5,7 @@ namespace StockPilot.Application.Products.Dtos;
 public class ProductDetailDto
 {
     public int Id { get; set; }
+    public byte[] RowVersion { get; set; } = [];
     public string SKU { get; set; } = string.Empty;
     public string? Barcode { get; set; }
     public string Name { get; set; } = string.Empty;

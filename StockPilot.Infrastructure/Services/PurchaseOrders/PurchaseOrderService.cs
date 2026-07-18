@@ -1,10 +1,14 @@
 using System.Data;
+using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using StockPilot.Application.Audits.Dtos;
 using StockPilot.Application.Audits.Services;
+using StockPilot.Application.Common.Services;
+using StockPilot.Application.Dashboard;
+using StockPilot.Application.Dashboard.Services;
 using StockPilot.Application.Notifications.Dtos;
 using StockPilot.Application.Notifications.Services;
 using StockPilot.Application.PurchaseOrders;
@@ -17,6 +21,7 @@ using StockPilot.Application.Workflows.Services;
 using StockPilot.Domain.Entities;
 using StockPilot.Domain.Enums;
 using StockPilot.Infrastructure.Persistence;
+using StockPilot.Infrastructure.Services.Dashboard;
 using StockPilot.Shared.Constants;
 using StockPilot.Infrastructure.Services.Notifications;
 using StockPilot.Shared.Models;
@@ -31,7 +36,9 @@ public class PurchaseOrderService : IPurchaseOrderService
     private readonly IAuditService _auditService;
     private readonly INotificationService _notificationService;
     private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly IDashboardBroadcaster _dashboardBroadcaster;
     private readonly IStockMovementService _stockMovementService;
+    private readonly ICacheInvalidationService? _cacheInvalidationService;
     private readonly IStatusHistoryService? _statusHistoryService;
     private readonly IWorkflowService _workflowService;
     private sealed class StatusCountRow
@@ -46,14 +53,18 @@ public class PurchaseOrderService : IPurchaseOrderService
         IStockMovementService stockMovementService,
         IAuditService auditService,
         INotificationService notificationService,
+        IDashboardBroadcaster dashboardBroadcaster,
         IWorkflowService workflowService,
-        IStatusHistoryService? statusHistoryService = null)
+        IStatusHistoryService? statusHistoryService = null,
+        ICacheInvalidationService? cacheInvalidationService = null)
     {
         _context = context;
         _httpContextAccessor = httpContextAccessor;
         _stockMovementService = stockMovementService;
         _auditService = auditService;
         _notificationService = notificationService;
+        _dashboardBroadcaster = dashboardBroadcaster;
+        _cacheInvalidationService = cacheInvalidationService;
         _statusHistoryService = statusHistoryService;
         _workflowService = workflowService;
     }
@@ -63,8 +74,31 @@ public class PurchaseOrderService : IPurchaseOrderService
         IHttpContextAccessor httpContextAccessor,
         IStockMovementService stockMovementService,
         IAuditService auditService,
+        INotificationService notificationService,
+        IWorkflowService workflowService,
+        IStatusHistoryService? statusHistoryService = null)
+        : this(context, httpContextAccessor, stockMovementService, auditService, notificationService, NullDashboardBroadcaster.Instance, workflowService, statusHistoryService)
+    {
+    }
+
+    public PurchaseOrderService(
+        AppDbContext context,
+        IHttpContextAccessor httpContextAccessor,
+        IStockMovementService stockMovementService,
+        IAuditService auditService,
+        IDashboardBroadcaster dashboardBroadcaster,
         IWorkflowService workflowService)
-        : this(context, httpContextAccessor, stockMovementService, auditService, NullNotificationService.Instance, workflowService, null)
+        : this(context, httpContextAccessor, stockMovementService, auditService, NullNotificationService.Instance, dashboardBroadcaster, workflowService, null)
+    {
+    }
+
+    public PurchaseOrderService(
+        AppDbContext context,
+        IHttpContextAccessor httpContextAccessor,
+        IStockMovementService stockMovementService,
+        IAuditService auditService,
+        IWorkflowService workflowService)
+        : this(context, httpContextAccessor, stockMovementService, auditService, NullNotificationService.Instance, NullDashboardBroadcaster.Instance, workflowService, null)
     {
     }
 
@@ -316,6 +350,14 @@ public class PurchaseOrderService : IPurchaseOrderService
                     DeepLink = $"/PurchaseOrders/Detail/{purchaseOrder.Id}"
                 });
                 await transaction.CommitAsync();
+                if (_cacheInvalidationService is not null)
+                {
+                    await _cacheInvalidationService.InvalidatePurchaseOrdersAsync();
+                    await _cacheInvalidationService.InvalidateInventoryAsync();
+                    await _cacheInvalidationService.InvalidateDashboardAsync();
+                    await _cacheInvalidationService.InvalidateReportsAsync();
+                    await _cacheInvalidationService.InvalidateForecastsAsync();
+                }
 
                 return OperationResult.Success($"Satin alma siparisi {purchaseOrderNumber} basariyla olusturuldu.");
             }
@@ -744,6 +786,20 @@ public class PurchaseOrderService : IPurchaseOrderService
 
             await transaction.CommitAsync();
 
+            if (newStatus.Value == PurchaseOrderStatus.Received)
+            {
+                await PublishReceivedUpdateAsync(purchaseOrder);
+            }
+
+            if (_cacheInvalidationService is not null)
+            {
+                await _cacheInvalidationService.InvalidatePurchaseOrdersAsync();
+                await _cacheInvalidationService.InvalidateInventoryAsync();
+                await _cacheInvalidationService.InvalidateDashboardAsync();
+                await _cacheInvalidationService.InvalidateReportsAsync();
+                await _cacheInvalidationService.InvalidateForecastsAsync();
+            }
+
             return OperationResult.Success(
                 $"Satin alma siparisi durumu {PurchaseOrderStatusWorkflow.GetDisplayName(currentStatus)} durumundan {PurchaseOrderStatusWorkflow.GetDisplayName(newStatus.Value)} durumuna guncellendi.");
         }
@@ -1028,5 +1084,74 @@ public class PurchaseOrderService : IPurchaseOrderService
             ItemCount = purchaseOrder.Items?.Count ?? 0,
             purchaseOrder.TotalAmount
         };
+    }
+
+    private async Task PublishReceivedUpdateAsync(PurchaseOrder purchaseOrder)
+    {
+        try
+        {
+            var trCulture = CultureInfo.GetCultureInfo("tr-TR");
+            var todayLabel = DateTime.UtcNow.ToString("dd MMM", trCulture);
+            var totalQuantity = purchaseOrder.Items.Sum(x => x.Quantity);
+            var warehouseName = await _context.Warehouses
+                .AsNoTracking()
+                .Where(x => x.Id == purchaseOrder.WarehouseId)
+                .Select(x => x.Name)
+                .FirstOrDefaultAsync() ?? "Depo";
+            var currentUserName = GetCurrentUserName();
+            var currentUserRole = _httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.Role) ?? "System";
+
+            await _dashboardBroadcaster.BroadcastAsync(new DashboardLiveUpdateDto
+            {
+                EventType = "purchase-received",
+                KpiDeltas =
+                [
+                    new DashboardKpiDeltaDto { Key = "stock-quantity", Delta = totalQuantity },
+                    new DashboardKpiDeltaDto { Key = "today-stock-in", Delta = totalQuantity },
+                    new DashboardKpiDeltaDto { Key = "recent-movements", Delta = purchaseOrder.Items.Count }
+                ],
+                ChartDeltas =
+                [
+                    new DashboardChartDeltaDto
+                    {
+                        ChartKey = "stockMovementInOut",
+                        Label = todayLabel,
+                        SeriesDeltas =
+                        [
+                            new DashboardChartSeriesDeltaDto { SeriesLabel = "Giris", Delta = totalQuantity }
+                        ]
+                    },
+                    new DashboardChartDeltaDto
+                    {
+                        ChartKey = "warehouseStock",
+                        Label = warehouseName,
+                        SeriesDeltas =
+                        [
+                            new DashboardChartSeriesDeltaDto { SeriesLabel = "Stok Miktari", Delta = totalQuantity }
+                        ]
+                    }
+                ],
+                Activities =
+                [
+                    new AuditActivityDto
+                    {
+                        EntityName = AuditEntities.PurchaseOrder,
+                        EntityId = purchaseOrder.Id,
+                        Action = AuditActions.Received,
+                        UserName = currentUserName,
+                        Role = currentUserRole,
+                        TimestampUtc = DateTime.UtcNow,
+                        Success = true,
+                        Icon = "bi bi-box-arrow-in-down",
+                        Title = "Satin alma teslim alindi",
+                        Description = $"{purchaseOrder.PurchaseOrderNumber} icin mal kabul tamamlandi.",
+                        DetailUrl = $"/PurchaseOrders/Detail/{purchaseOrder.Id}"
+                    }
+                ]
+            });
+        }
+        catch
+        {
+        }
     }
 }

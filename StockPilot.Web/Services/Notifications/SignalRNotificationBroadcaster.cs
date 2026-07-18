@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.SignalR;
 using StockPilot.Application.Notifications.Services;
+using StockPilot.Application.Notifications.Dtos;
 using StockPilot.Web.Hubs;
 
 namespace StockPilot.Web.Services.Notifications;
@@ -13,9 +14,9 @@ public class SignalRNotificationBroadcaster : INotificationBroadcaster
         _hubContext = hubContext;
     }
 
-    public async Task BroadcastRefreshAsync(IEnumerable<int> userIds, CancellationToken cancellationToken = default)
+    public async Task BroadcastAsync(NotificationBroadcastDto broadcast, CancellationToken cancellationToken = default)
     {
-        var targets = userIds
+        var targets = broadcast.UserIds
             .Where(x => x > 0)
             .Distinct()
             .Select(x => x.ToString())
@@ -26,6 +27,12 @@ public class SignalRNotificationBroadcaster : INotificationBroadcaster
             return;
         }
 
-        await _hubContext.Clients.Users(targets).SendAsync("notification-refresh", cancellationToken);
+        await _hubContext.Clients.Users(targets).SendAsync("notification-update", new
+        {
+            unreadCountDelta = broadcast.UnreadCountDelta,
+            toastTitle = broadcast.ToastTitle,
+            toastMessage = broadcast.ToastMessage,
+            toastVariant = broadcast.ToastVariant
+        }, cancellationToken);
     }
 }

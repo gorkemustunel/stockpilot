@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StockPilot.Application.Audits.Services;
 using StockPilot.Application.Audits.Dtos;
+using StockPilot.Application.Common.Services;
 using StockPilot.Application.Notifications.Dtos;
 using StockPilot.Application.Notifications.Services;
 using StockPilot.Application.Workflows.Dtos;
@@ -31,6 +32,7 @@ public class NotificationService : INotificationService
     private readonly INotificationBroadcaster _notificationBroadcaster;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IServiceProvider _serviceProvider;
+    private readonly ICacheInvalidationService? _cacheInvalidationService;
 
     public NotificationService(
         AppDbContext context,
@@ -38,7 +40,8 @@ public class NotificationService : INotificationService
         UserManager<ApplicationUser> userManager,
         IHttpContextAccessor httpContextAccessor,
         INotificationBroadcaster notificationBroadcaster,
-        IServiceProvider serviceProvider)
+        IServiceProvider serviceProvider,
+        ICacheInvalidationService? cacheInvalidationService = null)
     {
         _context = context;
         _auditService = auditService;
@@ -46,6 +49,7 @@ public class NotificationService : INotificationService
         _httpContextAccessor = httpContextAccessor;
         _notificationBroadcaster = notificationBroadcaster;
         _serviceProvider = serviceProvider;
+        _cacheInvalidationService = cacheInvalidationService;
     }
 
     public async Task<NotificationStatsDto> GetStatsAsync(int userId, string roleName, CancellationToken cancellationToken = default)
@@ -337,7 +341,19 @@ public class NotificationService : INotificationService
             }
         }, cancellationToken);
 
-        await BroadcastRefreshAsync(recipientUserIds, cancellationToken);
+        await BroadcastRefreshAsync(
+            recipientUserIds,
+            1,
+            "Bildirim olustu",
+            "Yeni bir bildirim aldiniz.",
+            "info",
+            cancellationToken);
+        if (_cacheInvalidationService is not null)
+        {
+            await _cacheInvalidationService.InvalidateNotificationsAsync(cancellationToken);
+            await _cacheInvalidationService.InvalidateDashboardAsync(cancellationToken);
+            await _cacheInvalidationService.InvalidateForecastsAsync(cancellationToken);
+        }
         return OperationResult.Success("Bildirim basariyla olusturuldu.");
     }
 
@@ -373,7 +389,7 @@ public class NotificationService : INotificationService
                 }
             }, cancellationToken);
 
-            await BroadcastRefreshAsync([userId], cancellationToken);
+            await BroadcastRefreshAsync([userId], -1, "Bildirim okundu", "Bir bildirim okundu olarak isaretlendi.", "success", cancellationToken);
         }
 
         return OperationResult.Success("Bildirim okundu olarak isaretlendi.");
@@ -418,7 +434,7 @@ public class NotificationService : INotificationService
             }
         }, cancellationToken);
 
-        await BroadcastRefreshAsync([userId], cancellationToken);
+        await BroadcastRefreshAsync([userId], -recipients.Count, "Tum bildirimler okundu", "Bekleyen bildirimler temizlendi.", "success", cancellationToken);
         return OperationResult.Success("Tum bildirimler okundu olarak isaretlendi.");
     }
 
@@ -436,6 +452,7 @@ public class NotificationService : INotificationService
 
         if (!recipient.IsArchived)
         {
+            var wasUnread = !recipient.IsRead;
             recipient.IsArchived = true;
             recipient.ArchivedDate = DateTime.UtcNow;
             recipient.IsRead = true;
@@ -456,7 +473,7 @@ public class NotificationService : INotificationService
                 }
             }, cancellationToken);
 
-            await BroadcastRefreshAsync([userId], cancellationToken);
+            await BroadcastRefreshAsync([userId], wasUnread ? -1 : 0, "Bildirim arsivlendi", "Bir bildirim arsivlendi.", "info", cancellationToken);
         }
 
         return OperationResult.Success("Bildirim arsivlendi.");
@@ -859,7 +876,13 @@ public class NotificationService : INotificationService
         return deepLink.Trim();
     }
 
-    private async Task BroadcastRefreshAsync(IEnumerable<int> userIds, CancellationToken cancellationToken)
+    private async Task BroadcastRefreshAsync(
+        IEnumerable<int> userIds,
+        int unreadCountDelta,
+        string? toastTitle,
+        string? toastMessage,
+        string toastVariant,
+        CancellationToken cancellationToken)
     {
         var safeUserIds = userIds.Where(x => x > 0).Distinct().ToList();
         if (safeUserIds.Count == 0)
@@ -867,7 +890,14 @@ public class NotificationService : INotificationService
             return;
         }
 
-        await _notificationBroadcaster.BroadcastRefreshAsync(safeUserIds, cancellationToken);
+        await _notificationBroadcaster.BroadcastAsync(new NotificationBroadcastDto
+        {
+            UserIds = safeUserIds,
+            UnreadCountDelta = unreadCountDelta,
+            ToastTitle = toastTitle,
+            ToastMessage = toastMessage,
+            ToastVariant = toastVariant
+        }, cancellationToken);
     }
 
     private static string EscapeCsv(string value)

@@ -1,19 +1,23 @@
 @model StockPilot.Web.Models.Account.LoginViewModel
+@inject ICompanySettingService CompanySettingService
 @{
     Layout = "_AuthLayout";
     ViewData["Title"] = "Giris";
     var returnUrl = ViewData["ReturnUrl"]?.ToString();
     var errors = ViewData.ModelState.Values.SelectMany(x => x.Errors).Select(x => x.ErrorMessage).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+    var companySettings = await CompanySettingService.GetAsync();
+    var companyDisplayName = string.IsNullOrWhiteSpace(companySettings.CompanyName) ? "StockPilot" : companySettings.CompanyName;
 }
 
 <div class="auth-shell">
     <section class="auth-brand-panel">
-        <div class="auth-brand-wrap">
-            <div class="auth-brand-badge">
-                <span>SP</span>
-            </div>
-            <span class="section-kicker text-white-50">StockPilot ERP</span>
+            <div class="auth-brand-wrap">
+                <div class="auth-brand-badge">
+                    <span>@companyDisplayName.Substring(0, Math.Min(companyDisplayName.Length, 2)).ToUpperInvariant()</span>
+                </div>
+            <span class="section-kicker text-white-50">@companyDisplayName ERP</span>
             <h1>Depo ve siparis operasyonlarinizi tek merkezden yonetin.</h1>
+            <p class="auth-brand-subtitle">Inventory, Sales & Operations Platform</p>
             <p>Kurumsal depo, iade ve siparis yonetimi icin guvenli giris alani. Yetkili kullanici bilgileriniz ile sisteme erisebilirsiniz.</p>
 
             <div class="auth-feature-list">

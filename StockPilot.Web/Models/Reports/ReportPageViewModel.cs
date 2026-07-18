@@ -9,6 +9,7 @@ public class ReportPageViewModel<T>
     public string Description { get; set; } = string.Empty;
     public string ActionName { get; set; } = string.Empty;
     public string ExportActionName { get; set; } = string.Empty;
+    public string CurrencyCode { get; set; } = "TRY";
     public ReportPageDto<T> Report { get; set; } = new();
     public IReadOnlyList<SelectListItem> Warehouses { get; set; } = [];
     public IReadOnlyList<SelectListItem> Products { get; set; } = [];

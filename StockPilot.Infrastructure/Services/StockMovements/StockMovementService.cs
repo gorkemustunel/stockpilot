@@ -1,10 +1,16 @@
 using System.Data;
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Data.SqlClient;
+using Microsoft.AspNetCore.Http;
+using System.Security.Claims;
 using StockPilot.Application.Audits.Dtos;
 using StockPilot.Application.Audits.Services;
+using StockPilot.Application.Common.Services;
+using StockPilot.Application.Dashboard;
+using StockPilot.Application.Dashboard.Services;
 using StockPilot.Application.Notifications.Dtos;
 using StockPilot.Application.Notifications.Services;
 using StockPilot.Application.StockMovements.Dtos;
@@ -14,6 +20,7 @@ using StockPilot.Application.Workflows.Services;
 using StockPilot.Domain.Entities;
 using StockPilot.Domain.Enums;
 using StockPilot.Infrastructure.Persistence;
+using StockPilot.Infrastructure.Services.Dashboard;
 using StockPilot.Shared.Constants;
 using StockPilot.Infrastructure.Services.Notifications;
 using StockPilot.Shared.Models;
@@ -30,19 +37,30 @@ public class StockMovementService : IStockMovementService
     private const string PurchaseReceiptPrefix = "PO-";
     private readonly IAuditService _auditService;
     private readonly AppDbContext _context;
+    private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly INotificationService _notificationService;
+    private readonly IDashboardBroadcaster _dashboardBroadcaster;
+    private readonly ICacheInvalidationService? _cacheInvalidationService;
     private readonly IWorkflowService _workflowService;
 
-    public StockMovementService(AppDbContext context, IAuditService auditService, INotificationService notificationService, IWorkflowService workflowService)
+    public StockMovementService(AppDbContext context, IAuditService auditService, INotificationService notificationService, IHttpContextAccessor httpContextAccessor, IDashboardBroadcaster dashboardBroadcaster, IWorkflowService workflowService, ICacheInvalidationService? cacheInvalidationService = null)
     {
         _context = context;
         _auditService = auditService;
         _notificationService = notificationService;
+        _httpContextAccessor = httpContextAccessor;
+        _dashboardBroadcaster = dashboardBroadcaster;
+        _cacheInvalidationService = cacheInvalidationService;
         _workflowService = workflowService;
     }
 
+    public StockMovementService(AppDbContext context, IAuditService auditService, IHttpContextAccessor httpContextAccessor, IDashboardBroadcaster dashboardBroadcaster, IWorkflowService workflowService)
+        : this(context, auditService, NullNotificationService.Instance, httpContextAccessor, dashboardBroadcaster, workflowService, null)
+    {
+    }
+
     public StockMovementService(AppDbContext context, IAuditService auditService, IWorkflowService workflowService)
-        : this(context, auditService, NullNotificationService.Instance, workflowService)
+        : this(context, auditService, NullNotificationService.Instance, new HttpContextAccessor(), NullDashboardBroadcaster.Instance, workflowService, null)
     {
     }
 
@@ -367,6 +385,15 @@ public class StockMovementService : IStockMovementService
             if (transaction is not null)
             {
                 await transaction.CommitAsync();
+                await PublishMovementUpdateAsync(product, warehouse, movement, previousQuantity, newQuantity, signedQuantity.Value);
+            }
+
+            if (_cacheInvalidationService is not null)
+            {
+                await _cacheInvalidationService.InvalidateInventoryAsync();
+                await _cacheInvalidationService.InvalidateDashboardAsync();
+                await _cacheInvalidationService.InvalidateReportsAsync();
+                await _cacheInvalidationService.InvalidateForecastsAsync();
             }
 
             var successMessage = movementType == StockMovementType.Adjustment
@@ -576,6 +603,15 @@ public class StockMovementService : IStockMovementService
             if (transaction is not null)
             {
                 await transaction.CommitAsync();
+                await PublishMovementUpdateAsync(product, warehouse, movement, previousQuantity, newQuantity, signedQuantity);
+            }
+
+            if (_cacheInvalidationService is not null)
+            {
+                await _cacheInvalidationService.InvalidateInventoryAsync();
+                await _cacheInvalidationService.InvalidateDashboardAsync();
+                await _cacheInvalidationService.InvalidateReportsAsync();
+                await _cacheInvalidationService.InvalidateForecastsAsync();
             }
 
             return OperationResult.Success("Stok duzeltmesi uygulandi.");
@@ -991,5 +1027,115 @@ public class StockMovementService : IStockMovementService
             RecipientRoles = [RoleConstants.Admin, RoleConstants.Manager, RoleConstants.Warehouse],
             DeepLink = $"/Stocks/Detail/{stock.Id}"
         });
+    }
+
+    private async Task PublishMovementUpdateAsync(Product product, Warehouse warehouse, StockMovement movement, int previousQuantity, int newQuantity, int signedQuantity)
+    {
+        try
+        {
+            var trCulture = CultureInfo.GetCultureInfo("tr-TR");
+            var todayLabel = movement.MovementDate.ToString("dd MMM", trCulture);
+            var currentUserName = _httpContextAccessor.HttpContext?.User?.Identity?.Name ?? "System";
+            var currentUserRole = _httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.Role) ?? "System";
+            var activityMessage = movement.MovementType switch
+            {
+                StockMovementType.In => $"{movement.Quantity} adet stok girisi yapildi.",
+                StockMovementType.Out => $"{movement.Quantity} adet stok cikisi yapildi.",
+                StockMovementType.ReturnIn => $"{movement.Quantity} adet iade girisi yapildi.",
+                StockMovementType.DamageOut => $"{movement.Quantity} adet hasar cikisi yapildi.",
+                StockMovementType.Adjustment => $"Stok {previousQuantity} seviyesinden {newQuantity} seviyesine duzeltildi.",
+                _ => "Stok hareketi kaydedildi."
+            };
+
+            var chartDeltas = new List<DashboardChartDeltaDto>
+            {
+                new()
+                {
+                    ChartKey = "stockMovementInOut",
+                    Label = todayLabel,
+                    SeriesDeltas =
+                    movement.MovementType switch
+                    {
+                        StockMovementType.In or StockMovementType.ReturnIn =>
+                        [
+                            new DashboardChartSeriesDeltaDto { SeriesLabel = "Giris", Delta = movement.Quantity }
+                        ],
+                        StockMovementType.Out or StockMovementType.DamageOut =>
+                        [
+                            new DashboardChartSeriesDeltaDto { SeriesLabel = "Cikis", Delta = movement.Quantity }
+                        ],
+                        _ => []
+                    }
+                },
+                new()
+                {
+                    ChartKey = "warehouseStock",
+                    Label = warehouse.Name,
+                    SeriesDeltas =
+                    [
+                        new DashboardChartSeriesDeltaDto { SeriesLabel = "Stok Miktari", Delta = signedQuantity }
+                    ]
+                }
+            };
+
+            var kpis = new List<DashboardKpiDeltaDto>
+            {
+                new() { Key = "stock-quantity", Delta = signedQuantity }
+            };
+
+            if (movement.MovementType is StockMovementType.In or StockMovementType.ReturnIn)
+            {
+                kpis.Add(new DashboardKpiDeltaDto { Key = "today-stock-in", Delta = movement.Quantity });
+            }
+            else if (movement.MovementType is StockMovementType.Out or StockMovementType.DamageOut)
+            {
+                kpis.Add(new DashboardKpiDeltaDto { Key = "today-stock-out", Delta = movement.Quantity });
+            }
+
+            if (previousQuantity > product.CriticalStockLevel && newQuantity <= product.CriticalStockLevel)
+            {
+                kpis.Add(new DashboardKpiDeltaDto { Key = "critical-count", Delta = 1 });
+            }
+            else if (previousQuantity <= product.CriticalStockLevel && newQuantity > product.CriticalStockLevel)
+            {
+                kpis.Add(new DashboardKpiDeltaDto { Key = "critical-count", Delta = -1 });
+            }
+
+            if (movement.MovementType == StockMovementType.Adjustment)
+            {
+                kpis.Add(new DashboardKpiDeltaDto { Key = "recent-movements", Delta = 1 });
+            }
+            else
+            {
+                kpis.Add(new DashboardKpiDeltaDto { Key = "recent-movements", Delta = 1 });
+            }
+
+            await _dashboardBroadcaster.BroadcastAsync(new DashboardLiveUpdateDto
+            {
+                EventType = "stock-movement",
+                KpiDeltas = kpis,
+                ChartDeltas = chartDeltas,
+                Activities =
+                [
+                    new AuditActivityDto
+                    {
+                        EntityName = AuditEntities.StockMovement,
+                        EntityId = movement.Id,
+                        Action = AuditActions.Create,
+                        UserName = currentUserName,
+                        Role = currentUserRole,
+                        TimestampUtc = DateTime.UtcNow,
+                        Success = true,
+                        Icon = "bi bi-arrow-left-right",
+                        Title = "Yeni stok hareketi",
+                        Description = activityMessage,
+                        DetailUrl = $"/StockMovements/Detail/{movement.Id}"
+                    }
+                ]
+            });
+        }
+        catch
+        {
+        }
     }
 }

@@ -38,6 +38,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, 
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<NotificationRecipient> NotificationRecipients => Set<NotificationRecipient>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<CompanySetting> CompanySettings => Set<CompanySetting>();
     public DbSet<WorkflowDefinition> WorkflowDefinitions => Set<WorkflowDefinition>();
     public DbSet<WorkflowStep> WorkflowSteps => Set<WorkflowStep>();
     public DbSet<ApprovalAction> ApprovalActions => Set<ApprovalAction>();

@@ -4,7 +4,6 @@ namespace StockPilot.Application.Products.Dtos;
 
 public class UpdateProductDto
 {
-    [Range(1, int.MaxValue, ErrorMessage = "Urun kaydi bulunamadi.")]
     public int Id { get; set; }
 
     [Required(ErrorMessage = "SKU alani zorunludur.")]

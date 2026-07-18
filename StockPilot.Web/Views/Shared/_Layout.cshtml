@@ -2,10 +2,12 @@
 @using Microsoft.AspNetCore.Identity
 @using StockPilot.Application.Notifications.Dtos
 @using StockPilot.Application.Notifications.Services
+@using StockPilot.Application.Settings.Services
 @using StockPilot.Domain.Identity
 @using StockPilot.Shared.Constants
 @inject UserManager<ApplicationUser> UserManager
 @inject INotificationService NotificationService
+@inject ICompanySettingService CompanySettingService
 @{
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
     var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
@@ -15,6 +17,8 @@
     var currentRoles = currentUser is not null ? await UserManager.GetRolesAsync(currentUser) : [];
     var displayName = currentUser?.FullName ?? User.Identity?.Name ?? "Kullanici";
     var displayRole = currentRoles.FirstOrDefault() ?? "Yetkili Kullanici";
+    var companySettings = await CompanySettingService.GetAsync();
+    var companyDisplayName = string.IsNullOrWhiteSpace(companySettings.CompanyName) ? "StockPilot" : companySettings.CompanyName;
     var currentUserId = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedUserId) ? parsedUserId : 0;
     var notificationWidget = currentUser is not null && currentUserId > 0
         ? await NotificationService.GetWidgetAsync(currentUserId, displayRole, 10)
@@ -39,6 +43,7 @@
     var canSeeBrands = User.IsInRole(RoleConstants.Admin) || User.IsInRole(RoleConstants.Manager);
     var canSeeSuppliers = User.IsInRole(RoleConstants.Admin) || User.IsInRole(RoleConstants.Manager);
     var canSeeReports = User.IsInRole(RoleConstants.Admin) || User.IsInRole(RoleConstants.Manager) || User.IsInRole(RoleConstants.Accounting) || User.IsInRole(RoleConstants.Warehouse) || User.IsInRole(RoleConstants.Sales);
+    var canSeeForecasts = canSeeReports;
     var canSeeAudit = User.IsInRole(RoleConstants.Admin);
     var canSeeApprovals = User.Identity?.IsAuthenticated == true;
     var canSeeSettings = User.IsInRole(RoleConstants.Admin);
@@ -54,26 +59,28 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - StockPilot</title>
+    <meta name="description" content="Inventory, Sales & Operations Platform" />
+    <link rel="icon" type="image/x-icon" href="~/favicon.ico" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/StockPilot.Web.styles.css" asp-append-version="true" />
 </head>
-<body>
+<body data-page="@($"{currentController}-{currentAction}")">
     <div class="admin-app">
         <aside class="sidebar collapse d-lg-flex sidebar-shell" id="sidebarMenu">
             <div class="sidebar-inner">
-                <div class="sidebar-brand">
+                <div class="sidebar-brand sidebar-header">
                     <a asp-controller="Home" asp-action="Index" class="brand-mark">
                         <span class="brand-icon">SP</span>
                         <span class="brand-copy">
-                            <strong>StockPilot ERP</strong>
-                            <small>Operations Control Hub</small>
+                            <strong>@companyDisplayName</strong>
+                            <small>Inventory, Sales & Operations Platform</small>
                         </span>
                     </a>
                 </div>
 
-                <nav class="sidebar-nav" aria-label="Ana menu">
+                <nav class="sidebar-nav sidebar-navigation" aria-label="Ana menu">
                     <div class="sidebar-group">
                         <span class="sidebar-group-title">Genel</span>
                         <a class="@MenuClass("Home")" asp-controller="Home" asp-action="Index">
@@ -181,6 +188,13 @@
                                 <i class="bi bi-bar-chart-line"></i>
                                 <span>Raporlar</span>
                             </a>
+                            @if (canSeeForecasts)
+                            {
+                                <a class="@MenuClass("Forecasts")" asp-controller="Forecasts" asp-action="Index">
+                                    <i class="bi bi-graph-up-arrow"></i>
+                                    <span>Tahmin ve Planlama</span>
+                                </a>
+                            }
                         </div>
                     }
 
@@ -265,7 +279,15 @@
                                aria-label="Global aramayi ac"
                                aria-haspopup="dialog" />
                         <span class="search-shortcut" aria-hidden="true">Ctrl + K</span>
-                    </label>
+                        </label>
+
+                    <div class="dashboard-presence" data-dashboard-presence title="Canli baglanti durumu">
+                        <span class="dashboard-presence-dot dashboard-status-offline" data-dashboard-connection-dot></span>
+                        <div class="dashboard-presence-copy">
+                            <strong><span data-online-user-count>0</span></strong>
+                            <small>Online</small>
+                        </div>
+                    </div>
 
                     <div class="dropdown notification-dropdown" data-notification-shell>
                         <button class="icon-button notification-trigger dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Bildirimler">

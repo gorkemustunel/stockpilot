@@ -27,7 +27,7 @@
     <div class="col-12 col-md-3"><partial name="Components/_StatCard" model='new StatCardModel { Icon = "bi bi-tags", Title = "Urun Sayisi", Value = Model.Report.Summary.TotalRecords.ToString("N0"), Description = "Performans listesine giren urunler", Color = "primary" }' /></div>
     <div class="col-12 col-md-3"><partial name="Components/_StatCard" model='new StatCardModel { Icon = "bi bi-cart-check", Title = "Satilan Adet", Value = Model.Report.Summary.TotalQuantity.ToString("N0"), Description = "Iptal disi siparislerden toplam adet", Color = "info" }' /></div>
     <div class="col-12 col-md-3"><partial name="Components/_StatCard" model='new StatCardModel { Icon = "bi bi-arrow-counterclockwise", Title = "Iade Adedi", Value = Model.Report.Summary.SecondaryMetricValue.ToString("N0"), Description = "Rejected haric iade adedi", Color = "warning" }' /></div>
-    <div class="col-12 col-md-3"><partial name="Components/_StatCard" model='new StatCardModel { Icon = "bi bi-cash-stack", Title = "Brut Ciro", Value = Model.Report.Summary.TotalAmount.ToString("N2") + " TL", Description = "Iptal disi siparislerin brut ciro toplami", Color = "success" }' /></div>
+    <div class="col-12 col-md-3"><partial name="Components/_StatCard" model='new StatCardModel { Icon = "bi bi-cash-stack", Title = "Brut Ciro", Value = Model.Report.Summary.TotalAmount.ToString("N2") + " " + CurrencyDisplayHelper.GetDisplayLabel(Model.CurrencyCode), Description = "Iptal disi siparislerin brut ciro toplami", Color = "success" }' /></div>
 </section>
 <section class="panel-card module-panel">
     <div class="panel-header"><div><h3>Urun Performansi</h3><p>Satis ve iade etkisini urun bazinda karsilastirin.</p></div><span class="panel-tag">@Model.Report.Data.TotalCount kayit</span></div>
@@ -56,7 +56,7 @@
                 {
                     var rateClass = item.ReturnRate >= 20 ? "text-danger fw-semibold" : item.ReturnRate >= 10 ? "text-warning fw-semibold" : string.Empty;
                     <tr>
-                        <td><strong>@item.SKU</strong></td><td>@item.ProductName</td><td>@item.CategoryName</td><td>@item.BrandName</td><td>@item.OrderedQuantity</td><td>@item.ReturnedQuantity</td><td>@item.NetQuantity</td><td>@item.GrossRevenue.ToString("N2") TL</td><td class="@rateClass">@item.ReturnRate.ToString("N2")%</td>
+                        <td><strong>@item.SKU</strong></td><td>@item.ProductName</td><td>@item.CategoryName</td><td>@item.BrandName</td><td>@item.OrderedQuantity</td><td>@item.ReturnedQuantity</td><td>@item.NetQuantity</td><td>@item.GrossRevenue.ToString("N2") @CurrencyDisplayHelper.GetDisplayLabel(Model.CurrencyCode)</td><td class="@rateClass">@item.ReturnRate.ToString("N2")%</td>
                     </tr>
                 }
                 </tbody>

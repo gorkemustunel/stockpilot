@@ -9,6 +9,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StockPilot.Application.Audits.Dtos;
 using StockPilot.Application.Audits.Services;
+using StockPilot.Application.Common.Services;
+using StockPilot.Application.Dashboard;
+using StockPilot.Application.Dashboard.Services;
 using StockPilot.Application.Notifications.Dtos;
 using StockPilot.Application.Notifications.Services;
 using StockPilot.Application.Workflows.Dtos;
@@ -18,6 +21,7 @@ using StockPilot.Domain.Enums;
 using StockPilot.Infrastructure.Persistence;
 using StockPilot.Application.StockMovements.Dtos;
 using StockPilot.Application.StockMovements.Services;
+using StockPilot.Infrastructure.Services.Dashboard;
 using StockPilot.Shared.Constants;
 using StockPilot.Infrastructure.Services.Notifications;
 using StockPilot.Shared.Models;
@@ -34,19 +38,28 @@ public class WorkflowService : IWorkflowService
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly IAuditService _auditService;
     private readonly INotificationService _notificationService;
+    private readonly IDashboardBroadcaster _dashboardBroadcaster;
     private readonly IServiceProvider _serviceProvider;
+    private readonly ICacheInvalidationService? _cacheInvalidationService;
 
-    public WorkflowService(AppDbContext context, IHttpContextAccessor httpContextAccessor, IAuditService auditService, INotificationService notificationService, IServiceProvider serviceProvider)
+    public WorkflowService(AppDbContext context, IHttpContextAccessor httpContextAccessor, IAuditService auditService, INotificationService notificationService, IDashboardBroadcaster dashboardBroadcaster, IServiceProvider serviceProvider, ICacheInvalidationService? cacheInvalidationService = null)
     {
         _context = context;
         _httpContextAccessor = httpContextAccessor;
         _auditService = auditService;
         _notificationService = notificationService;
+        _dashboardBroadcaster = dashboardBroadcaster;
         _serviceProvider = serviceProvider;
+        _cacheInvalidationService = cacheInvalidationService;
+    }
+
+    public WorkflowService(AppDbContext context, IHttpContextAccessor httpContextAccessor, IAuditService auditService, IDashboardBroadcaster dashboardBroadcaster, IServiceProvider serviceProvider)
+        : this(context, httpContextAccessor, auditService, NullNotificationService.Instance, dashboardBroadcaster, serviceProvider)
+    {
     }
 
     public WorkflowService(AppDbContext context, IHttpContextAccessor httpContextAccessor, IAuditService auditService, IServiceProvider serviceProvider)
-        : this(context, httpContextAccessor, auditService, NullNotificationService.Instance, serviceProvider)
+        : this(context, httpContextAccessor, auditService, NullNotificationService.Instance, NullDashboardBroadcaster.Instance, serviceProvider)
     {
     }
 
@@ -327,6 +340,13 @@ public class WorkflowService : IWorkflowService
 
                 await NotifyWorkflowDecisionAsync(instance, ApprovalDecision.Approve, note, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
+                await PublishWorkflowUpdateAsync(instance, ApprovalDecision.Approve, note);
+                if (_cacheInvalidationService is not null)
+                {
+                    await _cacheInvalidationService.InvalidateDashboardAsync(cancellationToken);
+                    await _cacheInvalidationService.InvalidateReportsAsync(cancellationToken);
+                    await _cacheInvalidationService.InvalidateForecastsAsync(cancellationToken);
+                }
                 return OperationResult.Success("Stok duzeltmesi onaylandi ve uygulandi.");
             }
 
@@ -345,6 +365,13 @@ public class WorkflowService : IWorkflowService
                 await NotifyWorkflowDecisionAsync(instance, decision, note, cancellationToken);
             }
             await transaction.CommitAsync(cancellationToken);
+            await PublishWorkflowUpdateAsync(instance, decision, note);
+            if (_cacheInvalidationService is not null)
+            {
+                await _cacheInvalidationService.InvalidateDashboardAsync(cancellationToken);
+                await _cacheInvalidationService.InvalidateReportsAsync(cancellationToken);
+                await _cacheInvalidationService.InvalidateForecastsAsync(cancellationToken);
+            }
             return OperationResult.Success("Workflow islemi tamamlandi.");
         }
         catch (DbUpdateConcurrencyException)
@@ -938,6 +965,80 @@ public class WorkflowService : IWorkflowService
     {
         return string.Equals(role, RoleConstants.Admin, StringComparison.OrdinalIgnoreCase) ||
                string.Equals(role, RoleConstants.Manager, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task PublishWorkflowUpdateAsync(WorkflowInstance instance, ApprovalDecision decision, string? note)
+    {
+        if (decision is not (ApprovalDecision.Approve or ApprovalDecision.Reject or ApprovalDecision.RequestRevision or ApprovalDecision.Cancel))
+        {
+            return;
+        }
+
+        try
+        {
+            var chartDeltas = new List<DashboardChartDeltaDto>();
+            var kpiDeltas = new List<DashboardKpiDeltaDto>();
+
+            if (decision == ApprovalDecision.Approve || decision == ApprovalDecision.Reject)
+            {
+                kpiDeltas.Add(new DashboardKpiDeltaDto { Key = "pending-approvals", Delta = -1 });
+                if (decision == ApprovalDecision.Reject)
+                {
+                    kpiDeltas.Add(new DashboardKpiDeltaDto { Key = "rejected-count", Delta = 1 });
+                }
+                else
+                {
+                    kpiDeltas.Add(new DashboardKpiDeltaDto { Key = "approved-count", Delta = 1 });
+                }
+
+                chartDeltas.Add(new DashboardChartDeltaDto
+                {
+                    ChartKey = "workflowStatusDistribution",
+                    Label = "Bekleyen",
+                    SeriesDeltas = [ new DashboardChartSeriesDeltaDto { SeriesLabel = "Workflow", Delta = -1 } ]
+                });
+                chartDeltas.Add(new DashboardChartDeltaDto
+                {
+                    ChartKey = "workflowStatusDistribution",
+                    Label = decision == ApprovalDecision.Reject ? "Reddedilen" : "Onaylanan",
+                    SeriesDeltas = [ new DashboardChartSeriesDeltaDto { SeriesLabel = "Workflow", Delta = 1 } ]
+                });
+            }
+
+            await _dashboardBroadcaster.BroadcastAsync(new DashboardLiveUpdateDto
+            {
+                EventType = "workflow-decision",
+                KpiDeltas = kpiDeltas,
+                ChartDeltas = chartDeltas,
+                Activities =
+                [
+                    new AuditActivityDto
+                    {
+                        EntityName = AuditEntities.Workflow,
+                        EntityId = instance.Id,
+                        Action = decision switch
+                        {
+                            ApprovalDecision.Approve => AuditActions.Approve,
+                            ApprovalDecision.Reject => AuditActions.Reject,
+                            ApprovalDecision.RequestRevision => AuditActions.RequestRevision,
+                            ApprovalDecision.Cancel => AuditActions.Cancel,
+                            _ => AuditActions.StatusChange
+                        },
+                        UserName = ResolveCurrentActorName(),
+                        Role = _httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.Role) ?? "System",
+                        TimestampUtc = DateTime.UtcNow,
+                        Success = true,
+                        Icon = "bi bi-ui-checks-grid",
+                        Title = "Workflow karari verildi",
+                        Description = $"{instance.EntityDisplayName} icin karar: {decision}. {note}".Trim(),
+                        DetailUrl = ResolveEntityUrl(instance.EntityName, instance.EntityId)
+                    }
+                ]
+            });
+        }
+        catch
+        {
+        }
     }
 
     private static CreateStockMovementDto? DeserializeAdjustmentPayload(string? payloadJson)

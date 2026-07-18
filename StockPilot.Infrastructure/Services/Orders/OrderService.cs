@@ -1,7 +1,13 @@
+using System.Globalization;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using StockPilot.Application.Audits.Dtos;
 using StockPilot.Application.Audits.Services;
+using StockPilot.Application.Common.Services;
+using StockPilot.Application.Dashboard;
+using StockPilot.Application.Dashboard.Services;
 using StockPilot.Application.Orders;
 using StockPilot.Application.Orders.Dtos;
 using StockPilot.Application.Orders.Services;
@@ -10,6 +16,7 @@ using StockPilot.Application.StockMovements.Services;
 using StockPilot.Domain.Entities;
 using StockPilot.Domain.Enums;
 using StockPilot.Infrastructure.Persistence;
+using StockPilot.Infrastructure.Services.Dashboard;
 using StockPilot.Shared.Constants;
 using StockPilot.Shared.Models;
 using System.Data;
@@ -21,18 +28,36 @@ public class OrderService : IOrderService
     private readonly AppDbContext _context;
     private readonly IAuditService _auditService;
     private readonly IStockMovementService _stockMovementService;
+    private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly IDashboardBroadcaster _dashboardBroadcaster;
+    private readonly ICacheInvalidationService? _cacheInvalidationService;
     private readonly IStatusHistoryService? _statusHistoryService;
 
     public OrderService(
         AppDbContext context,
         IStockMovementService stockMovementService,
         IAuditService auditService,
-        IStatusHistoryService? statusHistoryService = null)
+        IHttpContextAccessor httpContextAccessor,
+        IDashboardBroadcaster dashboardBroadcaster,
+        IStatusHistoryService? statusHistoryService = null,
+        ICacheInvalidationService? cacheInvalidationService = null)
     {
         _context = context;
         _stockMovementService = stockMovementService;
         _auditService = auditService;
+        _httpContextAccessor = httpContextAccessor;
+        _dashboardBroadcaster = dashboardBroadcaster;
         _statusHistoryService = statusHistoryService;
+        _cacheInvalidationService = cacheInvalidationService;
+    }
+
+    public OrderService(
+        AppDbContext context,
+        IStockMovementService stockMovementService,
+        IAuditService auditService,
+        IStatusHistoryService? statusHistoryService = null)
+        : this(context, stockMovementService, auditService, new HttpContextAccessor(), NullDashboardBroadcaster.Instance, statusHistoryService)
+    {
     }
 
     public async Task<PagedResult<OrderListDto>> GetPagedAsync(OrderFilterDto filter)
@@ -221,6 +246,14 @@ public class OrderService : IOrderService
                     AdditionalData = BuildOrderMetadata(order, validItems.Count)
                 });
                 await transaction.CommitAsync();
+                await PublishCreateUpdateAsync(order, totalAmount);
+                if (_cacheInvalidationService is not null)
+                {
+                    await _cacheInvalidationService.InvalidateOrdersAsync();
+                    await _cacheInvalidationService.InvalidateDashboardAsync();
+                    await _cacheInvalidationService.InvalidateReportsAsync();
+                    await _cacheInvalidationService.InvalidateForecastsAsync();
+                }
 
                 return OperationResult.Success($"Siparis {orderNumber} basariyla olusturuldu.");
             }
@@ -454,6 +487,13 @@ public class OrderService : IOrderService
                 AdditionalData = BuildOrderMetadata(order, order.OrderItems.Count)
             });
             await transaction.CommitAsync();
+            if (_cacheInvalidationService is not null)
+            {
+                await _cacheInvalidationService.InvalidateOrdersAsync();
+                await _cacheInvalidationService.InvalidateDashboardAsync();
+                await _cacheInvalidationService.InvalidateReportsAsync();
+                await _cacheInvalidationService.InvalidateForecastsAsync();
+            }
 
             return OperationResult.Success("Siparis basariyla guncellendi.");
         }
@@ -589,6 +629,14 @@ public class OrderService : IOrderService
                 }
             });
             await transaction.CommitAsync();
+            await PublishStatusUpdateAsync(order, currentStatus, newStatus.Value);
+            if (_cacheInvalidationService is not null)
+            {
+                await _cacheInvalidationService.InvalidateOrdersAsync();
+                await _cacheInvalidationService.InvalidateDashboardAsync();
+                await _cacheInvalidationService.InvalidateReportsAsync();
+                await _cacheInvalidationService.InvalidateForecastsAsync();
+            }
 
             return OperationResult.Success(
                 $"Siparis durumu {OrderStatusWorkflow.GetDisplayName(currentStatus)} durumundan {OrderStatusWorkflow.GetDisplayName(newStatus.Value)} durumuna guncellendi.");
@@ -702,5 +750,168 @@ public class OrderService : IOrderService
             order.TotalAmount,
             OrderId = order.Id
         };
+    }
+
+    private async Task PublishCreateUpdateAsync(Order order, decimal totalAmount)
+    {
+        try
+        {
+            var trCulture = CultureInfo.GetCultureInfo("tr-TR");
+            var todayLabel = DateTime.UtcNow.ToString("dd MMM", trCulture);
+            var monthLabel = DateTime.UtcNow.ToString("MMM yyyy", trCulture);
+            var productIds = order.OrderItems.Select(x => x.ProductId).Distinct().ToList();
+            var products = await _context.Products
+                .AsNoTracking()
+                .Where(x => productIds.Contains(x.Id))
+                .Select(x => new { x.Id, x.SKU, x.Name })
+                .ToDictionaryAsync(x => x.Id);
+
+            await _dashboardBroadcaster.BroadcastAsync(new DashboardLiveUpdateDto
+            {
+                EventType = "order-created",
+                KpiDeltas =
+                [
+                    new DashboardKpiDeltaDto { Key = "today-orders", Delta = 1 },
+                    new DashboardKpiDeltaDto { Key = "open-orders", Delta = 1 },
+                    new DashboardKpiDeltaDto { Key = "monthly-revenue", Delta = totalAmount, ValueKind = "currency", CurrencyCode = "TRY" },
+                    new DashboardKpiDeltaDto { Key = "order-count", Delta = 1 }
+                ],
+                ChartDeltas =
+                [
+                    new DashboardChartDeltaDto
+                    {
+                        ChartKey = "salesTrend30Days",
+                        Label = todayLabel,
+                        SeriesDeltas =
+                        [
+                            new DashboardChartSeriesDeltaDto { SeriesLabel = "Siparis Sayisi", Delta = 1 },
+                            new DashboardChartSeriesDeltaDto { SeriesLabel = "Toplam Tutar", Delta = totalAmount }
+                        ]
+                    },
+                    new DashboardChartDeltaDto
+                    {
+                        ChartKey = "salesTrend12Months",
+                        Label = monthLabel,
+                        SeriesDeltas =
+                        [
+                            new DashboardChartSeriesDeltaDto { SeriesLabel = "Aylik Ciro", Delta = totalAmount }
+                        ]
+                    },
+                    new DashboardChartDeltaDto
+                    {
+                        ChartKey = "topProducts",
+                        Label = string.Empty,
+                        SeriesDeltas = order.OrderItems
+                            .GroupBy(x => x.ProductId)
+                            .Select(x => new DashboardChartSeriesDeltaDto
+                            {
+                                SeriesLabel = products.TryGetValue(x.Key, out var product) ? $"{product.SKU} - {product.Name}" : $"Urun #{x.Key}",
+                                Delta = x.Sum(i => (decimal)i.Quantity)
+                            })
+                            .ToList()
+                    },
+                    new DashboardChartDeltaDto
+                    {
+                        ChartKey = "orderStatusDistribution",
+                        Label = OrderStatusWorkflow.GetDisplayName(OrderStatus.New),
+                        SeriesDeltas =
+                        [
+                            new DashboardChartSeriesDeltaDto { SeriesLabel = "Siparis Sayisi", Delta = 1 }
+                        ]
+                    }
+                ],
+                Activities =
+                [
+                    new AuditActivityDto
+                    {
+                        EntityName = AuditEntities.Order,
+                        EntityId = order.Id,
+                        Action = AuditActions.Create,
+                        UserName = GetCurrentUserName(),
+                        Role = GetCurrentUserRole(),
+                        TimestampUtc = DateTime.UtcNow,
+                        Success = true,
+                        Icon = "bi bi-bag-check",
+                        Title = "Yeni satis olusturuldu",
+                        Description = $"{order.OrderNumber} siparisi {order.Customer?.FullName ?? "kullanici"} icin olusturuldu.",
+                        DetailUrl = $"/Orders/Detail/{order.Id}"
+                    }
+                ]
+            });
+        }
+        catch
+        {
+        }
+    }
+
+    private async Task PublishStatusUpdateAsync(Order order, OrderStatus previousStatus, OrderStatus newStatus)
+    {
+        try
+        {
+            var openDelta = (IsOpenStatus(previousStatus) ? -1 : 0) + (IsOpenStatus(newStatus) ? 1 : 0);
+            var shippedDelta = (previousStatus == OrderStatus.Shipped ? -1 : 0) + (newStatus == OrderStatus.Shipped ? 1 : 0);
+            var deliveredDelta = (previousStatus == OrderStatus.Delivered ? -1 : 0) + (newStatus == OrderStatus.Delivered ? 1 : 0);
+
+            await _dashboardBroadcaster.BroadcastAsync(new DashboardLiveUpdateDto
+            {
+                EventType = "order-status-changed",
+                KpiDeltas =
+                [
+                    new DashboardKpiDeltaDto { Key = "open-orders", Delta = openDelta },
+                    new DashboardKpiDeltaDto { Key = "shipped-orders", Delta = shippedDelta },
+                    new DashboardKpiDeltaDto { Key = "delivered-orders", Delta = deliveredDelta }
+                ],
+                ChartDeltas =
+                [
+                    new DashboardChartDeltaDto
+                    {
+                        ChartKey = "orderStatusDistribution",
+                        Label = OrderStatusWorkflow.GetDisplayName(previousStatus),
+                        SeriesDeltas = [ new DashboardChartSeriesDeltaDto { SeriesLabel = "Siparis Sayisi", Delta = -1 } ]
+                    },
+                    new DashboardChartDeltaDto
+                    {
+                        ChartKey = "orderStatusDistribution",
+                        Label = OrderStatusWorkflow.GetDisplayName(newStatus),
+                        SeriesDeltas = [ new DashboardChartSeriesDeltaDto { SeriesLabel = "Siparis Sayisi", Delta = 1 } ]
+                    }
+                ],
+                Activities =
+                [
+                    new AuditActivityDto
+                    {
+                        EntityName = AuditEntities.Order,
+                        EntityId = order.Id,
+                        Action = AuditActions.StatusChange,
+                        UserName = GetCurrentUserName(),
+                        Role = GetCurrentUserRole(),
+                        TimestampUtc = DateTime.UtcNow,
+                        Success = true,
+                        Icon = "bi bi-arrow-repeat",
+                        Title = "Siparis durumu guncellendi",
+                        Description = $"{order.OrderNumber} siparisi {OrderStatusWorkflow.GetDisplayName(previousStatus)} durumundan {OrderStatusWorkflow.GetDisplayName(newStatus)} durumuna guncellendi.",
+                        DetailUrl = $"/Orders/Detail/{order.Id}"
+                    }
+                ]
+            });
+        }
+        catch
+        {
+        }
+    }
+
+    private static bool IsOpenStatus(OrderStatus status)
+    {
+        return status is OrderStatus.New or OrderStatus.Preparing or OrderStatus.Packed or OrderStatus.Shipped;
+    }
+
+    private string GetCurrentUserName()
+    {
+        return _httpContextAccessor.HttpContext?.User?.Identity?.Name ?? "System";
+    }
+
+    private string GetCurrentUserRole()
+    {
+        return _httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.Role) ?? "System";
     }
 }

@@ -1,6 +1,8 @@
+using StockPilot.Application.Notifications.Dtos;
+
 namespace StockPilot.Application.Notifications.Services;
 
 public interface INotificationBroadcaster
 {
-    Task BroadcastRefreshAsync(IEnumerable<int> userIds, CancellationToken cancellationToken = default);
+    Task BroadcastAsync(NotificationBroadcastDto broadcast, CancellationToken cancellationToken = default);
 }

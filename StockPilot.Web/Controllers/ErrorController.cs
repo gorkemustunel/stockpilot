@@ -27,7 +27,7 @@ public class ErrorController : Controller
 
         if (WantsJson())
         {
-            return StatusCode(statusCode, BuildJsonPayload(model));
+            return StatusCode(statusCode, BuildProblemDetails(model));
         }
 
         Response.StatusCode = statusCode;
@@ -58,18 +58,28 @@ public class ErrorController : Controller
         };
     }
 
-    private object BuildJsonPayload(ErrorViewModel model)
+    private ProblemDetails BuildProblemDetails(ErrorViewModel model)
     {
-        return new
+        var problemDetails = new ProblemDetails
         {
-            statusCode = model.StatusCode,
-            title = model.Title,
-            message = model.Message,
-            correlationId = model.CorrelationId,
-            requestId = model.RequestId,
-            path = model.RequestPath,
-            detail = model.IsDevelopment ? model.TechnicalDetails : null
+            Status = model.StatusCode,
+            Title = model.Title,
+            Detail = model.Message,
+            Instance = model.RequestPath,
+            Type = model.StatusCode == StatusCodes.Status404NotFound
+                ? "https://httpstatuses.com/404"
+                : "https://httpstatuses.com/500"
         };
+
+        problemDetails.Extensions["correlationId"] = model.CorrelationId;
+        problemDetails.Extensions["requestId"] = model.RequestId;
+
+        if (model.IsDevelopment && !string.IsNullOrWhiteSpace(model.TechnicalDetails))
+        {
+            problemDetails.Extensions["detail"] = model.TechnicalDetails;
+        }
+
+        return problemDetails;
     }
 
     private string ResolveRequestPath(
@@ -122,6 +132,11 @@ public class ErrorController : Controller
 
     private bool WantsJson()
     {
+        if (Request.Path.StartsWithSegments("/api"))
+        {
+            return true;
+        }
+
         if (Request.Headers.TryGetValue("X-Requested-With", out var requestedWith) &&
             string.Equals(requestedWith.ToString(), "XMLHttpRequest", StringComparison.OrdinalIgnoreCase))
         {

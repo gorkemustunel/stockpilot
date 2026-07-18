@@ -1,16 +1,21 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using StockPilot.Application.Audits.Services;
+using StockPilot.Application.BackgroundJobs.Services;
 using StockPilot.Application.Dashboard;
 using StockPilot.Application.Dashboard.Services;
 using StockPilot.Application.Notifications.Services;
 using StockPilot.Application.Notifications.Dtos;
+using StockPilot.Application.Settings.Services;
 using StockPilot.Application.Workflows.Services;
 using StockPilot.Application.Orders;
 using StockPilot.Application.Returns;
+using StockPilot.Application.Common.Models;
+using StockPilot.Application.Common.Services;
 using StockPilot.Domain.Enums;
 using StockPilot.Infrastructure.Persistence;
 using StockPilot.Shared.Constants;
+using StockPilot.Shared.Helpers;
 
 namespace StockPilot.Infrastructure.Services.Dashboard;
 
@@ -19,15 +24,34 @@ public class DashboardService : IDashboardService
     private static readonly CultureInfo TrCulture = CultureInfo.GetCultureInfo("tr-TR");
     private readonly IAuditService _auditService;
     private readonly AppDbContext _context;
+    private readonly IBusinessInsightService _businessInsightService;
+    private readonly IBackgroundJobMonitoringService _backgroundJobMonitoringService;
     private readonly INotificationService _notificationService;
+    private readonly IDashboardPresenceTracker _presenceTracker;
+    private readonly ICompanySettingService _companySettingService;
+    private readonly ICacheService _cacheService;
     private readonly IWorkflowService _workflowService;
 
-    public DashboardService(AppDbContext context, IAuditService auditService, IWorkflowService workflowService, INotificationService notificationService)
+    public DashboardService(
+        AppDbContext context,
+        IAuditService auditService,
+        IWorkflowService workflowService,
+        IBusinessInsightService businessInsightService,
+        IBackgroundJobMonitoringService backgroundJobMonitoringService,
+        INotificationService notificationService,
+        IDashboardPresenceTracker presenceTracker,
+        ICompanySettingService companySettingService,
+        ICacheService cacheService)
     {
         _context = context;
         _auditService = auditService;
         _workflowService = workflowService;
+        _businessInsightService = businessInsightService;
+        _backgroundJobMonitoringService = backgroundJobMonitoringService;
         _notificationService = notificationService;
+        _presenceTracker = presenceTracker;
+        _companySettingService = companySettingService;
+        _cacheService = cacheService;
     }
 
     public async Task<DashboardSummaryDto> GetDashboardAsync(
@@ -46,7 +70,14 @@ public class DashboardService : IDashboardService
         var last30Start = todayStart.AddDays(-29);
         var trendStart = todayStart.AddDays(-13);
         var trendEnd = todayEnd;
+        var companySettings = await _companySettingService.GetAsync(cancellationToken);
+        var currencyCode = companySettings.CurrencyCode;
+        var cacheKey = CacheKeyHelper.DashboardSummaryKey(companySettings.Id, userId, roleName);
 
+        return await _cacheService.GetOrCreateAsync(
+            cacheKey,
+            async _ =>
+            {
         var roleConfig = GetRoleConfig(roleName, fullName);
 
         var totalActiveProducts = await _context.Products
@@ -171,19 +202,21 @@ public class DashboardService : IDashboardService
         var criticalStocks = await BuildCriticalStocksAsync(roleName, cancellationToken);
         var orderTrend = await BuildOrderTrendAsync(trendStart, trendEnd, cancellationToken);
         var stockTrend = await BuildStockMovementTrendAsync(trendStart, trendEnd, cancellationToken);
+        var analyticsCharts = await BuildAnalyticsChartsAsync(last30Start, todayEnd, monthStart.AddMonths(-11), monthEnd, currencyCode, cancellationToken);
         var auditOverview = roleName == RoleConstants.Admin
             ? await _auditService.GetOverviewAsync(cancellationToken)
             : null;
-        var recentActivities = roleName == RoleConstants.Admin
-            ? await _auditService.GetRecentActivitiesAsync(8, cancellationToken)
-            : [];
+        var recentActivities = await _auditService.GetRecentActivitiesAsync(20, cancellationToken);
         var workflowOverview = await _workflowService.GetOverviewAsync(cancellationToken);
         var notificationStats = await _notificationService.GetStatsAsync(userId, roleName, cancellationToken);
+        var businessInsights = await _businessInsightService.GetInsightsAsync(userId, roleName, cancellationToken);
+        var backgroundJobs = await _backgroundJobMonitoringService.GetOverviewAsync(cancellationToken);
 
         return new DashboardSummaryDto
         {
             FullName = fullName,
             RoleName = roleName,
+            CurrencyCode = currencyCode,
             Title = roleConfig.Title,
             Description = roleConfig.Description,
             Kpis = roleName switch
@@ -195,7 +228,7 @@ public class DashboardService : IDashboardService
                     CreateCountKpi("critical-count", "Kritik Stok Sayisi", criticalStockCount, "bi bi-exclamation-triangle", "Esik altinda kalan stok kayitlari", "Stocks", "Index"),
                     CreateCountKpi("today-orders", "Bugunku Siparis", todayOrderCount, "bi bi-bag-check", "Bugun acilan siparis sayisi", "Orders", "Index"),
                     CreateCountKpi("pending-returns", "Bekleyen Iade", pendingReturnCount, "bi bi-arrow-counterclockwise", "Beklemede ve onayli iadeler", "Returns", "Index"),
-                    CreateMoneyKpi("monthly-revenue", "Bu Ayin Cirosu", monthlyRevenue, "bi bi-cash-stack", "Iptal edilmeyen aylik siparis toplami", "Orders", "Index"),
+                    CreateMoneyKpi("monthly-revenue", "Bu Ayin Cirosu", monthlyRevenue, "bi bi-cash-stack", "Iptal edilmeyen aylik siparis toplami", "Orders", "Index", currencyCode),
                     CreateCountKpi("active-warehouses", "Aktif Depo Sayisi", activeWarehouseCount, "bi bi-building", "Operasyonda kullanilan depolar", "Warehouses", "Index"),
                     CreateCountKpi("recent-movements", "Son 30 Gun Stok Hareketi", last30DayMovementCount, "bi bi-arrow-left-right", "Son 30 gundeki stok hareket kayitlari", "StockMovements", "Index")
                 ],
@@ -205,7 +238,7 @@ public class DashboardService : IDashboardService
                     CreateCountKpi("critical-count", "Kritik Stok", criticalStockCount, "bi bi-exclamation-triangle", "Mudahale bekleyen kritik stoklar", "Stocks", "Index"),
                     CreateCountKpi("open-orders", "Acik Siparis", openOrderCount, "bi bi-hourglass-split", "Hazirlama ve sevkiyat surecindeki siparisler", "Orders", "Index"),
                     CreateCountKpi("pending-returns", "Bekleyen Iade", pendingReturnCount, "bi bi-arrow-repeat", "Beklemede ve onayli iadeler", "Returns", "Index"),
-                    CreateMoneyKpi("monthly-revenue", "Bu Ayin Cirosu", monthlyRevenue, "bi bi-cash-stack", "Iptal edilmeyen aylik siparis toplami", "Orders", "Index"),
+                    CreateMoneyKpi("monthly-revenue", "Bu Ayin Cirosu", monthlyRevenue, "bi bi-cash-stack", "Iptal edilmeyen aylik siparis toplami", "Orders", "Index", currencyCode),
                     CreateCountKpi("active-warehouses", "Aktif Depo", activeWarehouseCount, "bi bi-building", "Aktif depo sayisi", "Warehouses", "Index"),
                     CreateCountKpi("today-shipments", "Bugunku Sevkiyat", todayShipmentCount, "bi bi-truck", "Status=Shipped ve UpdatedDate bugun olan kayitlar", "Orders", "Index"),
                     CreateCountKpi("last30-returns", "Son 30 Gun Iade", last30DayReturnCount, "bi bi-arrow-counterclockwise", "Son 30 gunde acilan iadeler", "Returns", "Index")
@@ -228,16 +261,16 @@ public class DashboardService : IDashboardService
                     CreateCountKpi("shipped-orders", "Kargoya Verilen Siparis", shippedOrderCount, "bi bi-truck", "Status=Shipped siparisler", "Orders", "Index"),
                     CreateCountKpi("delivered-orders", "Teslim Edilen Siparis", deliveredOrderCount, "bi bi-check2-square", "Status=Delivered siparisler", "Orders", "Index"),
                     CreateCountKpi("pending-returns", "Bekleyen Iade", pendingReturnCount, "bi bi-arrow-counterclockwise", "Beklemede ve onayli iadeler", "Returns", "Index"),
-                    CreateMoneyKpi("monthly-revenue", "Bu Ayin Cirosu", monthlyRevenue, "bi bi-cash-stack", "Iptal edilmeyen aylik siparis toplami", "Orders", "Index"),
+                    CreateMoneyKpi("monthly-revenue", "Bu Ayin Cirosu", monthlyRevenue, "bi bi-cash-stack", "Iptal edilmeyen aylik siparis toplami", "Orders", "Index", currencyCode),
                     CreateCountKpi("active-products", "Aktif Urun", totalActiveProducts, "bi bi-journal-richtext", "Satisa acik urunler", "Products", "Index"),
                     CreateCountKpi("last30-orders", "Son 30 Gun Siparis", await _context.Orders.AsNoTracking().CountAsync(x => x.OrderDate >= last30Start && x.OrderDate < todayEnd, cancellationToken), "bi bi-graph-up-arrow", "Son 30 gundeki siparis sayisi", "Orders", "Index")
                 ],
                 RoleConstants.Accounting =>
                 [
-                    CreateMoneyKpi("monthly-revenue", "Bu Ayin Cirosu", monthlyRevenue, "bi bi-cash-stack", "Iptal edilmeyen aylik siparis toplami", "Reports", "Index"),
-                    CreateMoneyKpi("today-revenue", "Bugunku Ciro", todayRevenue, "bi bi-currency-exchange", "Bugun acilan ve iptal edilmeyen siparisler", "Reports", "Index"),
-                    CreateMoneyKpi("delivered-revenue", "Teslim Edilmis Siparis Tutari", deliveredRevenue, "bi bi-wallet2", "Teslim edilen siparis toplami", "Orders", "Index"),
-                    CreateMoneyKpi("cancelled-revenue", "Iptal Siparis Tutari", cancelledRevenue, "bi bi-x-octagon", "Iptal edilen siparis toplami", "Orders", "Index"),
+                    CreateMoneyKpi("monthly-revenue", "Bu Ayin Cirosu", monthlyRevenue, "bi bi-cash-stack", "Iptal edilmeyen aylik siparis toplami", "Reports", "Index", currencyCode),
+                    CreateMoneyKpi("today-revenue", "Bugunku Ciro", todayRevenue, "bi bi-currency-exchange", "Bugun acilan ve iptal edilmeyen siparisler", "Reports", "Index", currencyCode),
+                    CreateMoneyKpi("delivered-revenue", "Teslim Edilmis Siparis Tutari", deliveredRevenue, "bi bi-wallet2", "Teslim edilen siparis toplami", "Orders", "Index", currencyCode),
+                    CreateMoneyKpi("cancelled-revenue", "Iptal Siparis Tutari", cancelledRevenue, "bi bi-x-octagon", "Iptal edilen siparis toplami", "Orders", "Index", currencyCode),
                     CreateCountKpi("returned-quantity", "Iade Edilen Toplam Miktar", returnedQuantity, "bi bi-arrow-counterclockwise", "Reddedilmeyen iade miktari", "Returns", "Index"),
                     CreateCountKpi("restocked-quantity", "Stoga Alinan Iade Miktari", addedToStockQuantity, "bi bi-box-arrow-in-down", "Stoga geri alinan iade miktari", "Returns", "Index"),
                     CreateCountKpi("order-count", "Siparis Sayisi", orderCount, "bi bi-receipt-cutoff", "Tum siparis kayitlari", "Orders", "Index"),
@@ -262,11 +295,22 @@ public class DashboardService : IDashboardService
             CriticalStocks = criticalStocks,
             OrderTrend = orderTrend,
             StockMovementTrend = stockTrend,
+            AnalyticsCharts = analyticsCharts,
+            BusinessInsights = businessInsights,
+            BackgroundJobs = backgroundJobs,
             AuditOverview = auditOverview,
             RecentActivities = recentActivities,
             WorkflowOverview = workflowOverview,
-            NotificationStats = notificationStats
+            NotificationStats = notificationStats,
+            OnlineUsersCount = _presenceTracker.GetOnlineUserCount()
         };
+            },
+            new CacheEntryOptionsDto
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5),
+                SlidingExpiration = TimeSpan.FromMinutes(2)
+            },
+            cancellationToken);
     }
 
     private async Task<IReadOnlyList<RecentOrderDto>> BuildRecentOrdersAsync(string roleName, CancellationToken cancellationToken)
@@ -445,6 +489,424 @@ public class DashboardService : IDashboardService
         return result;
     }
 
+    private async Task<IReadOnlyList<DashboardChartDto>> BuildAnalyticsChartsAsync(
+        DateTime last30Start,
+        DateTime last30End,
+        DateTime last12MonthsStart,
+        DateTime last12MonthsEnd,
+        string currencyCode,
+        CancellationToken cancellationToken)
+    {
+        var salesTrendRows = await _context.Orders
+            .AsNoTracking()
+            .Where(x => x.OrderDate >= last30Start &&
+                        x.OrderDate < last30End &&
+                        x.Status != OrderStatus.Cancelled)
+            .GroupBy(x => x.OrderDate.Date)
+            .Select(x => new
+            {
+                Date = x.Key,
+                OrderCount = x.Count(),
+                TotalAmount = x.Sum(i => (decimal?)i.TotalAmount) ?? 0m
+            })
+            .ToListAsync(cancellationToken);
+
+        var movementTrendRows = await _context.StockMovements
+            .AsNoTracking()
+            .Where(x => x.MovementDate >= last30Start &&
+                        x.MovementDate < last30End &&
+                        x.MovementType != StockMovementType.Adjustment)
+            .GroupBy(x => x.MovementDate.Date)
+            .Select(x => new
+            {
+                Date = x.Key,
+                InQuantity = x.Where(i => i.MovementType == StockMovementType.In || i.MovementType == StockMovementType.ReturnIn)
+                    .Sum(i => (int?)i.Quantity) ?? 0,
+                OutQuantity = x.Where(i => i.MovementType == StockMovementType.Out || i.MovementType == StockMovementType.DamageOut)
+                    .Sum(i => (int?)i.Quantity) ?? 0
+            })
+            .ToListAsync(cancellationToken);
+
+        var topProductRows = await _context.OrderItems
+            .AsNoTracking()
+            .Where(x => x.Order.Status != OrderStatus.Cancelled)
+            .GroupBy(x => new
+            {
+                x.ProductId,
+                x.Product.SKU,
+                x.Product.Name
+            })
+            .Select(x => new
+            {
+                x.Key.SKU,
+                x.Key.Name,
+                SoldQuantity = x.Sum(i => i.Quantity),
+                SoldAmount = x.Sum(i => i.LineTotal)
+            })
+            .OrderByDescending(x => x.SoldQuantity)
+            .ThenByDescending(x => x.SoldAmount)
+            .Take(10)
+            .ToListAsync(cancellationToken);
+
+        var categoryRows = await _context.Products
+            .AsNoTracking()
+            .Where(x => !x.IsDeleted && x.CategoryId != 0)
+            .GroupBy(x => x.Category.Name)
+            .Select(x => new
+            {
+                CategoryName = x.Key,
+                ProductCount = x.Count()
+            })
+            .OrderByDescending(x => x.ProductCount)
+            .ThenBy(x => x.CategoryName)
+            .ToListAsync(cancellationToken);
+
+        var orderStatusRows = await _context.Orders
+            .AsNoTracking()
+            .GroupBy(x => x.Status)
+            .Select(x => new
+            {
+                Status = x.Key,
+                Count = x.Count()
+            })
+            .ToListAsync(cancellationToken);
+
+        var workflowStatusRows = await _context.WorkflowInstances
+            .AsNoTracking()
+            .GroupBy(x => x.Status)
+            .Select(x => new
+            {
+                Status = x.Key,
+                Count = x.Count()
+            })
+            .ToListAsync(cancellationToken);
+
+        var warehouseStockRows = await _context.Stocks
+            .AsNoTracking()
+            .GroupBy(x => x.Warehouse.Name)
+            .Select(x => new
+            {
+                WarehouseName = x.Key,
+                Quantity = x.Sum(i => i.Quantity)
+            })
+            .OrderByDescending(x => x.Quantity)
+            .ThenBy(x => x.WarehouseName)
+            .Take(10)
+            .ToListAsync(cancellationToken);
+
+        var monthlySalesRows = await _context.Orders
+            .AsNoTracking()
+            .Where(x => x.OrderDate >= last12MonthsStart &&
+                        x.OrderDate < last12MonthsEnd &&
+                        x.Status != OrderStatus.Cancelled)
+            .GroupBy(x => new { x.OrderDate.Year, x.OrderDate.Month })
+            .Select(x => new
+            {
+                x.Key.Year,
+                x.Key.Month,
+                TotalAmount = x.Sum(i => (decimal?)i.TotalAmount) ?? 0m
+            })
+            .ToListAsync(cancellationToken);
+
+        var dailySalesMap = salesTrendRows.ToDictionary(x => x.Date, x => x);
+        var dailyMovementMap = movementTrendRows.ToDictionary(x => x.Date, x => x);
+        var monthlySalesMap = monthlySalesRows.ToDictionary(x => (x.Year, x.Month), x => x.TotalAmount);
+
+        var salesTrendLabels = new List<string>();
+        var salesTrendCounts = new List<decimal>();
+        var salesTrendAmounts = new List<decimal>();
+        var movementTrendInValues = new List<decimal>();
+        var movementTrendOutValues = new List<decimal>();
+
+        for (var date = last30Start.Date; date < last30End.Date; date = date.AddDays(1))
+        {
+            salesTrendLabels.Add(date.ToString("dd MMM", TrCulture));
+            if (dailySalesMap.TryGetValue(date, out var row))
+            {
+                salesTrendCounts.Add(row.OrderCount);
+                salesTrendAmounts.Add(row.TotalAmount);
+            }
+            else
+            {
+                salesTrendCounts.Add(0);
+                salesTrendAmounts.Add(0);
+            }
+
+            if (dailyMovementMap.TryGetValue(date, out var movementRow))
+            {
+                movementTrendInValues.Add(movementRow.InQuantity);
+                movementTrendOutValues.Add(movementRow.OutQuantity);
+            }
+            else
+            {
+                movementTrendInValues.Add(0);
+                movementTrendOutValues.Add(0);
+            }
+        }
+
+        var monthlyLabels = new List<string>();
+        var monthlyValues = new List<decimal>();
+        for (var monthCursor = last12MonthsStart.Date; monthCursor < last12MonthsEnd.Date; monthCursor = monthCursor.AddMonths(1))
+        {
+            monthlyLabels.Add(monthCursor.ToString("MMM yyyy", TrCulture));
+            monthlyValues.Add(monthlySalesMap.TryGetValue((monthCursor.Year, monthCursor.Month), out var total) ? total : 0m);
+        }
+
+        var orderStatusLabels = new List<string>();
+        var orderStatusValues = new List<decimal>();
+        foreach (var status in new[]
+        {
+                     OrderStatus.New,
+                     OrderStatus.Preparing,
+                     OrderStatus.Packed,
+                     OrderStatus.Shipped,
+                     OrderStatus.Delivered,
+                     OrderStatus.Cancelled,
+                     OrderStatus.Returned
+                 })
+        {
+            orderStatusLabels.Add(OrderStatusWorkflow.GetDisplayName(status));
+            orderStatusValues.Add(orderStatusRows.FirstOrDefault(x => x.Status == status)?.Count ?? 0);
+        }
+
+        var workflowLabels = new List<string> { "Bekleyen", "Onaylanan", "Reddedilen" };
+        var workflowValues = new List<decimal>
+        {
+            workflowStatusRows.Where(x => x.Status is WorkflowInstanceStatus.Created or WorkflowInstanceStatus.WaitingApproval or WorkflowInstanceStatus.RevisionRequested)
+                .Sum(x => x.Count),
+            workflowStatusRows.Where(x => x.Status is WorkflowInstanceStatus.Approved or WorkflowInstanceStatus.Applied or WorkflowInstanceStatus.Completed)
+                .Sum(x => x.Count),
+            workflowStatusRows.Where(x => x.Status is WorkflowInstanceStatus.Rejected or WorkflowInstanceStatus.Cancelled)
+                .Sum(x => x.Count)
+        };
+
+        return
+        [
+            new DashboardChartDto
+            {
+                Key = "salesTrend30Days",
+                Title = "Son 30 Gun Satis Trendi",
+                Description = "Gunluk siparis sayisi ve tutar degisimini takip edin.",
+                Type = "line",
+                CurrencyCode = currencyCode,
+                HasData = salesTrendRows.Any(x => x.OrderCount > 0 || x.TotalAmount > 0m),
+                Labels = salesTrendLabels,
+                Datasets =
+                [
+                    new DashboardChartDatasetDto
+                    {
+                        Label = "Siparis Sayisi",
+                        Data = salesTrendCounts,
+                        BorderColor = "#1d4ed8",
+                        BackgroundColor = "rgba(29, 78, 216, 0.12)",
+                        Fill = false,
+                        Tension = 0.35,
+                        ValueFormat = "number"
+                    },
+                    new DashboardChartDatasetDto
+                    {
+                        Label = "Toplam Tutar",
+                        Data = salesTrendAmounts,
+                        BorderColor = "#0f766e",
+                        BackgroundColor = "rgba(15, 118, 110, 0.14)",
+                        Fill = true,
+                        Tension = 0.35,
+                        YAxisId = "y1",
+                        ValueFormat = "currency"
+                    }
+                ]
+            },
+            new DashboardChartDto
+            {
+                Key = "stockMovementInOut",
+                Title = "Stok Hareketleri (In / Out)",
+                Description = "Son 30 gunde giris ve cikis miktarlari.",
+                Type = "bar",
+                HasData = movementTrendRows.Any(x => x.InQuantity > 0 || x.OutQuantity > 0),
+                Labels = salesTrendLabels,
+                Datasets =
+                [
+                    new DashboardChartDatasetDto
+                    {
+                        Label = "Giris",
+                        Data = movementTrendInValues,
+                        BackgroundColor = "rgba(15, 118, 110, 0.75)",
+                        BorderColor = "#0f766e",
+                        BorderRadius = 12,
+                        ValueFormat = "number"
+                    },
+                    new DashboardChartDatasetDto
+                    {
+                        Label = "Cikis",
+                        Data = movementTrendOutValues,
+                        BackgroundColor = "rgba(194, 65, 12, 0.75)",
+                        BorderColor = "#c2410c",
+                        BorderRadius = 12,
+                        ValueFormat = "number"
+                    }
+                ]
+            },
+            new DashboardChartDto
+            {
+                Key = "topProducts",
+                Title = "En Cok Satilan 10 Urun",
+                Description = "Satis miktarina gore en cok tercih edilen urunler.",
+                Type = "bar",
+                Horizontal = true,
+                HasData = topProductRows.Any(),
+                Labels = topProductRows.Select(x => $"{x.SKU} - {x.Name}").ToList(),
+                Datasets =
+                [
+                    new DashboardChartDatasetDto
+                    {
+                        Label = "Satilan Miktar",
+                        Data = topProductRows.Select(x => (decimal)x.SoldQuantity).ToList(),
+                        BackgroundColor = "rgba(30, 64, 175, 0.78)",
+                        BorderColor = "#1e40af",
+                        BorderRadius = 12,
+                        ValueFormat = "number"
+                    }
+                ]
+            },
+            new DashboardChartDto
+            {
+                Key = "categoryDistribution",
+                Title = "Kategori Bazli Urun Dagilimi",
+                Description = "Aktif urunlerin kategori dagilimini gorun.",
+                Type = "doughnut",
+                HasData = categoryRows.Any(),
+                Labels = categoryRows.Select(x => x.CategoryName ?? "Belirsiz").ToList(),
+                Datasets =
+                [
+                    new DashboardChartDatasetDto
+                    {
+                        Label = "Urun Sayisi",
+                        Data = categoryRows.Select(x => (decimal)x.ProductCount).ToList(),
+                        BackgroundColors = BuildPalette(categoryRows.Count, 0.82),
+                        BorderColors = BuildPalette(categoryRows.Count, 1.0),
+                        BorderWidth = 1,
+                        ValueFormat = "number"
+                    }
+                ]
+            },
+            new DashboardChartDto
+            {
+                Key = "orderStatusDistribution",
+                Title = "Siparis Durum Dagilimi",
+                Description = "Siparislerin mevcut durumlarini tek bakista inceleyin.",
+                Type = "pie",
+                HasData = orderStatusRows.Any(x => x.Count > 0),
+                Labels = orderStatusLabels,
+                Datasets =
+                [
+                    new DashboardChartDatasetDto
+                    {
+                        Label = "Siparis Sayisi",
+                        Data = orderStatusValues,
+                        BackgroundColors = new[]
+                        {
+                            "rgba(29, 78, 216, 0.82)",
+                            "rgba(15, 118, 110, 0.82)",
+                            "rgba(245, 158, 11, 0.82)",
+                            "rgba(14, 165, 233, 0.82)",
+                            "rgba(16, 185, 129, 0.82)",
+                            "rgba(249, 115, 22, 0.82)",
+                            "rgba(239, 68, 68, 0.82)"
+                        },
+                        BorderColors = new[]
+                        {
+                            "#1d4ed8",
+                            "#0f766e",
+                            "#f59e0b",
+                            "#0ea5e9",
+                            "#10b981",
+                            "#f97316",
+                            "#ef4444"
+                        },
+                        BorderWidth = 1,
+                        ValueFormat = "number"
+                    }
+                ]
+            },
+            new DashboardChartDto
+            {
+                Key = "workflowStatusDistribution",
+                Title = "Workflow Durumu",
+                Description = "Bekleyen, onaylanan ve reddedilen workflow kayitlari.",
+                Type = "doughnut",
+                HasData = workflowValues.Any(x => x > 0),
+                Labels = workflowLabels,
+                Datasets =
+                [
+                    new DashboardChartDatasetDto
+                    {
+                        Label = "Workflow",
+                        Data = workflowValues,
+                        BackgroundColors = new[]
+                        {
+                            "rgba(245, 158, 11, 0.82)",
+                            "rgba(15, 118, 110, 0.82)",
+                            "rgba(220, 38, 38, 0.82)"
+                        },
+                        BorderColors = new[]
+                        {
+                            "#f59e0b",
+                            "#0f766e",
+                            "#dc2626"
+                        },
+                        BorderWidth = 1,
+                        ValueFormat = "number"
+                    }
+                ]
+            },
+            new DashboardChartDto
+            {
+                Key = "warehouseStock",
+                Title = "Depo Bazli Stok",
+                Description = "Depolarin toplam stok miktarini karsilastirin.",
+                Type = "bar",
+                Horizontal = true,
+                HasData = warehouseStockRows.Any(),
+                Labels = warehouseStockRows.Select(x => x.WarehouseName ?? "Belirsiz").ToList(),
+                Datasets =
+                [
+                    new DashboardChartDatasetDto
+                    {
+                        Label = "Stok Miktari",
+                        Data = warehouseStockRows.Select(x => (decimal)x.Quantity).ToList(),
+                        BackgroundColor = "rgba(30, 64, 175, 0.78)",
+                        BorderColor = "#1e40af",
+                        BorderRadius = 12,
+                        ValueFormat = "number"
+                    }
+                ]
+            },
+            new DashboardChartDto
+            {
+                Key = "salesTrend12Months",
+                Title = "Son 12 Ay Satis",
+                Description = "Aylik ciro trendini izleyin.",
+                Type = "line",
+                CurrencyCode = currencyCode,
+                HasData = monthlySalesRows.Any(x => x.TotalAmount > 0m),
+                Labels = monthlyLabels,
+                Datasets =
+                [
+                    new DashboardChartDatasetDto
+                    {
+                        Label = "Aylik Ciro",
+                        Data = monthlyValues,
+                        BorderColor = "#7c3aed",
+                        BackgroundColor = "rgba(124, 58, 237, 0.12)",
+                        Fill = true,
+                        Tension = 0.35,
+                        ValueFormat = "currency"
+                    }
+                ]
+            }
+        ];
+    }
+
     private static DashboardKpiDto CreateCountKpi(
         string key,
         string title,
@@ -461,6 +923,8 @@ public class DashboardService : IDashboardService
             Value = value.ToString("N0", TrCulture),
             Description = description,
             Icon = icon,
+            NumericValue = value,
+            ValueKind = "number",
             ActionController = actionController,
             ActionName = actionName
         };
@@ -473,18 +937,62 @@ public class DashboardService : IDashboardService
         string icon,
         string description,
         string? actionController,
-        string? actionName)
+        string? actionName,
+        string currencyCode)
     {
         return new DashboardKpiDto
         {
             Key = key,
             Title = title,
-            Value = string.Format(TrCulture, "{0:N2} TL", value),
+            Value = $"{value:N2} {CurrencyDisplayHelper.GetDisplayLabel(currencyCode)}",
             Description = description,
             Icon = icon,
+            NumericValue = value,
+            ValueKind = "currency",
+            CurrencyCode = currencyCode,
             ActionController = actionController,
             ActionName = actionName
         };
+    }
+
+    private static IReadOnlyList<string> BuildPalette(int count, double alpha)
+    {
+        var colors = new[]
+        {
+            "#1d4ed8",
+            "#0f766e",
+            "#f59e0b",
+            "#7c3aed",
+            "#14b8a6",
+            "#db2777",
+            "#2563eb",
+            "#d97706",
+            "#16a34a",
+            "#475569"
+        };
+
+        var result = new List<string>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var color = colors[i % colors.Length];
+            result.Add(alpha >= 1.0 ? color : ToRgba(color, alpha));
+        }
+
+        return result;
+    }
+
+    private static string ToRgba(string hexColor, double alpha)
+    {
+        var hex = hexColor.TrimStart('#');
+        if (hex.Length != 6)
+        {
+            return hexColor;
+        }
+
+        var r = Convert.ToInt32(hex[..2], 16);
+        var g = Convert.ToInt32(hex.Substring(2, 2), 16);
+        var b = Convert.ToInt32(hex.Substring(4, 2), 16);
+        return $"rgba({r}, {g}, {b}, {alpha.ToString(CultureInfo.InvariantCulture)})";
     }
 
     private static int? GetSignedQuantity(StockMovementType movementType, int quantity)

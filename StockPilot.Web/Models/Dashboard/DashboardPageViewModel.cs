@@ -7,6 +7,7 @@ public class DashboardPageViewModel
 {
     public DashboardSummaryDto Summary { get; set; } = new();
     public DateTime RefreshedAt { get; set; }
+    public int OnlineUsersCount => Summary.OnlineUsersCount;
 
     public bool CanSeeOrders => Summary.RoleName is RoleConstants.Admin or RoleConstants.Manager or RoleConstants.Warehouse or RoleConstants.Sales or RoleConstants.Accounting;
     public bool CanSeeOrderLinks => Summary.RoleName is RoleConstants.Admin or RoleConstants.Manager or RoleConstants.Sales;

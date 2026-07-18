@@ -42,8 +42,8 @@
     {
         new StatCardModel { Icon = "bi bi-list-check", Title = "Toplam Siparis", Value = Model.Report.Summary.TotalRecords.ToString("N0"), Description = "Filtrelenmis siparis sayisi", Color = "primary" },
         new StatCardModel { Icon = "bi bi-box-seam", Title = "Toplam Adet", Value = Model.Report.Summary.TotalQuantity.ToString("N0"), Description = "Siparis kalemlerinden gelen toplam miktar", Color = "info" },
-        new StatCardModel { Icon = "bi bi-cash-stack", Title = "Toplam Tutar", Value = Model.Report.Summary.TotalAmount.ToString("N2") + " TL", Description = "Siparis header toplamlarinin toplami", Color = "success" },
-        new StatCardModel { Icon = "bi bi-calculator", Title = "Ortalama Siparis", Value = Model.Report.Summary.AverageAmount.ToString("N2") + " TL", Description = "Siparis basina ortalama tutar", Color = "warning" }
+        new StatCardModel { Icon = "bi bi-cash-stack", Title = "Toplam Tutar", Value = Model.Report.Summary.TotalAmount.ToString("N2") + " " + CurrencyDisplayHelper.GetDisplayLabel(Model.CurrencyCode), Description = "Siparis header toplamlarinin toplami", Color = "success" },
+        new StatCardModel { Icon = "bi bi-calculator", Title = "Ortalama Siparis", Value = Model.Report.Summary.AverageAmount.ToString("N2") + " " + CurrencyDisplayHelper.GetDisplayLabel(Model.CurrencyCode), Description = "Siparis basina ortalama tutar", Color = "warning" }
     };
 }
 
@@ -152,7 +152,7 @@
                             <td><partial name="Components/_StatusBadge" model="badge" /></td>
                             <td>@item.ItemCount</td>
                             <td>@item.TotalQuantity</td>
-                            <td>@item.TotalAmount.ToString("N2") TL</td>
+                            <td>@item.TotalAmount.ToString("N2") @CurrencyDisplayHelper.GetDisplayLabel(Model.CurrencyCode)</td>
                             @if (Model.CanSeeOrderDetails)
                             {
                                 <td><a asp-controller="Orders" asp-action="Detail" asp-route-id="@item.OrderId" class="btn btn-outline-secondary btn-sm">Detay</a></td>

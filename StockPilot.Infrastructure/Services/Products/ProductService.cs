@@ -1,13 +1,17 @@
 using System.Globalization;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using StockPilot.Application.Common.Models;
+using StockPilot.Application.Common.Services;
 using StockPilot.Application.Audits.Dtos;
 using StockPilot.Application.Audits.Services;
 using StockPilot.Application.Products.Dtos;
 using StockPilot.Application.Products.Services;
 using StockPilot.Domain.Entities;
 using StockPilot.Infrastructure.Persistence;
+using StockPilot.Infrastructure.Services.Common;
 using StockPilot.Shared.Constants;
+using StockPilot.Shared.Helpers;
 using StockPilot.Shared.Models;
 
 namespace StockPilot.Infrastructure.Services.Products;
@@ -16,87 +20,107 @@ public class ProductService : IProductService
 {
     private readonly AppDbContext _context;
     private readonly IAuditService _auditService;
+    private readonly ICacheService _cacheService;
+    private readonly ICacheInvalidationService _cacheInvalidationService;
 
-    public ProductService(AppDbContext context, IAuditService auditService)
+    public ProductService(
+        AppDbContext context,
+        IAuditService auditService,
+        ICacheService? cacheService = null,
+        ICacheInvalidationService? cacheInvalidationService = null)
     {
         _context = context;
         _auditService = auditService;
+        _cacheService = cacheService ?? NullCacheService.Instance;
+        _cacheInvalidationService = cacheInvalidationService ?? NullCacheInvalidationService.Instance;
     }
 
     public async Task<PagedResult<ProductListDto>> GetPagedAsync(ProductFilterDto filter)
     {
         var page = filter.Page <= 0 ? 1 : filter.Page;
         var pageSize = filter.PageSize <= 0 ? 10 : filter.PageSize;
+        var cacheKey = CacheKeyHelper.ProductsListKey(page, CacheKeyHelper.BuildFilterKey(filter));
 
-        var query = _context.Products
-            .AsNoTracking()
-            .Include(x => x.Category)
-            .Include(x => x.Brand)
-            .Include(x => x.Supplier)
-            .AsQueryable();
-
-        if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
-        {
-            var searchTerm = filter.SearchTerm.Trim();
-            query = query.Where(x =>
-                x.SKU.Contains(searchTerm) ||
-                (x.Barcode != null && x.Barcode.Contains(searchTerm)) ||
-                x.Name.Contains(searchTerm));
-        }
-
-        if (filter.CategoryId.HasValue)
-        {
-            query = query.Where(x => x.CategoryId == filter.CategoryId.Value);
-        }
-
-        if (filter.BrandId.HasValue)
-        {
-            query = query.Where(x => x.BrandId == filter.BrandId.Value);
-        }
-
-        if (filter.SupplierId.HasValue)
-        {
-            query = query.Where(x => x.SupplierId == filter.SupplierId.Value);
-        }
-
-        if (filter.IsActive.HasValue)
-        {
-            query = query.Where(x => x.IsActive == filter.IsActive.Value);
-        }
-
-        var totalCount = await query.CountAsync();
-
-        var items = await query
-            .OrderByDescending(x => x.CreatedDate)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .Select(x => new ProductListDto
+        return await _cacheService.GetOrCreateAsync(
+            cacheKey,
+            async _ =>
             {
-                Id = x.Id,
-                SKU = x.SKU,
-                Barcode = x.Barcode,
-                Name = x.Name,
-                CategoryName = x.Category.Name,
-                BrandName = x.Brand.Name,
-                SupplierName = x.Supplier.CompanyName,
-                SalePrice = x.SalePrice,
-                PurchasePrice = x.PurchasePrice,
-                VatRate = x.VatRate,
-                CriticalStockLevel = x.CriticalStockLevel,
-                IsActive = x.IsActive,
-                CreatedDate = x.CreatedDate,
-                UpdatedDate = x.UpdatedDate
-            })
-            .ToListAsync();
+                var query = _context.Products
+                    .AsNoTracking()
+                    .Include(x => x.Category)
+                    .Include(x => x.Brand)
+                    .Include(x => x.Supplier)
+                    .AsQueryable();
 
-        return new PagedResult<ProductListDto>
+                if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
+                {
+                    var searchTerm = filter.SearchTerm.Trim();
+                    query = query.Where(x =>
+                        x.SKU.Contains(searchTerm) ||
+                        (x.Barcode != null && x.Barcode.Contains(searchTerm)) ||
+                        x.Name.Contains(searchTerm));
+                }
+
+                if (filter.CategoryId.HasValue)
+                {
+                    query = query.Where(x => x.CategoryId == filter.CategoryId.Value);
+                }
+
+                if (filter.BrandId.HasValue)
+                {
+                    query = query.Where(x => x.BrandId == filter.BrandId.Value);
+                }
+
+                if (filter.SupplierId.HasValue)
+                {
+                    query = query.Where(x => x.SupplierId == filter.SupplierId.Value);
+                }
+
+                if (filter.IsActive.HasValue)
+                {
+                    query = query.Where(x => x.IsActive == filter.IsActive.Value);
+                }
+
+                var totalCount = await query.CountAsync();
+
+                var items = await query
+                    .OrderByDescending(x => x.CreatedDate)
+                    .Skip((page - 1) * pageSize)
+                    .Take(pageSize)
+                    .Select(x => new ProductListDto
+                    {
+                        Id = x.Id,
+                        SKU = x.SKU,
+                        Barcode = x.Barcode,
+                        Name = x.Name,
+                        CategoryName = x.Category.Name,
+                        BrandName = x.Brand.Name,
+                        SupplierName = x.Supplier.CompanyName,
+                        SalePrice = x.SalePrice,
+                        PurchasePrice = x.PurchasePrice,
+                        VatRate = x.VatRate,
+                        CriticalStockLevel = x.CriticalStockLevel,
+                        IsActive = x.IsActive,
+                        CreatedDate = x.CreatedDate,
+                        UpdatedDate = x.UpdatedDate
+                    })
+                    .ToListAsync();
+
+                return new PagedResult<ProductListDto>
+                {
+                    Items = items,
+                    Page = page,
+                    PageSize = pageSize,
+                    TotalCount = totalCount,
+                    TotalPages = totalCount == 0 ? 1 : (int)Math.Ceiling(totalCount / (double)pageSize)
+                };
+            },
+            new CacheEntryOptionsDto
         {
-            Items = items,
-            Page = page,
-            PageSize = pageSize,
-            TotalCount = totalCount,
-            TotalPages = totalCount == 0 ? 1 : (int)Math.Ceiling(totalCount / (double)pageSize)
-        };
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5),
+            SlidingExpiration = TimeSpan.FromMinutes(2)
+        },
+            cancellationToken: default);
     }
 
     public async Task<OperationResult> CreateAsync(CreateProductDto dto)
@@ -154,6 +178,11 @@ public class ProductService : IProductService
                 NewValues = BuildProductSnapshot(product),
                 AdditionalData = BuildProductMetadata(product)
             });
+            await _cacheInvalidationService.InvalidateProductsAsync();
+            await _cacheInvalidationService.InvalidateInventoryAsync();
+            await _cacheInvalidationService.InvalidateDashboardAsync();
+            await _cacheInvalidationService.InvalidateReportsAsync();
+            await _cacheInvalidationService.InvalidateForecastsAsync();
         }
         catch (DbUpdateException)
         {
@@ -325,6 +354,11 @@ public class ProductService : IProductService
                 NewValues = BuildProductSnapshot(product),
                 AdditionalData = BuildProductMetadata(product)
             });
+            await _cacheInvalidationService.InvalidateProductsAsync();
+            await _cacheInvalidationService.InvalidateInventoryAsync();
+            await _cacheInvalidationService.InvalidateDashboardAsync();
+            await _cacheInvalidationService.InvalidateReportsAsync();
+            await _cacheInvalidationService.InvalidateForecastsAsync();
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -362,6 +396,7 @@ public class ProductService : IProductService
             .Select(x => new ProductDetailDto
             {
                 Id = x.Id,
+                RowVersion = x.RowVersion,
                 SKU = x.SKU,
                 Barcode = x.Barcode,
                 Name = x.Name,
@@ -430,6 +465,11 @@ public class ProductService : IProductService
             NewValues = BuildProductSnapshot(product),
             AdditionalData = BuildProductMetadata(product)
         });
+        await _cacheInvalidationService.InvalidateProductsAsync();
+        await _cacheInvalidationService.InvalidateInventoryAsync();
+        await _cacheInvalidationService.InvalidateDashboardAsync();
+        await _cacheInvalidationService.InvalidateReportsAsync();
+        await _cacheInvalidationService.InvalidateForecastsAsync();
 
         return OperationResult.Success("Urun basariyla silindi.");
     }
@@ -562,6 +602,11 @@ public class ProductService : IProductService
             NewValues = BuildProductSnapshot(product),
             AdditionalData = BuildProductMetadata(product)
         });
+        await _cacheInvalidationService.InvalidateProductsAsync();
+        await _cacheInvalidationService.InvalidateInventoryAsync();
+        await _cacheInvalidationService.InvalidateDashboardAsync();
+        await _cacheInvalidationService.InvalidateReportsAsync();
+        await _cacheInvalidationService.InvalidateForecastsAsync();
 
         return OperationResult.Success("Urun basariyla geri alindi.");
     }

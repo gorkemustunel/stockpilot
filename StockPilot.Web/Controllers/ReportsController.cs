@@ -6,6 +6,7 @@ using StockPilot.Application.Orders;
 using StockPilot.Application.Reports.Dtos;
 using StockPilot.Application.Reports.Services;
 using StockPilot.Application.Returns;
+using StockPilot.Application.Settings.Services;
 using StockPilot.Application.StockMovements;
 using StockPilot.Domain.Enums;
 using StockPilot.Infrastructure.Persistence;
@@ -19,11 +20,16 @@ public class ReportsController : Controller
 {
     private readonly AppDbContext _context;
     private readonly IReportService _reportService;
+    private readonly ICompanySettingService _companySettingService;
 
-    public ReportsController(IReportService reportService, AppDbContext context)
+    public ReportsController(
+        IReportService reportService,
+        AppDbContext context,
+        ICompanySettingService companySettingService)
     {
         _reportService = reportService;
         _context = context;
+        _companySettingService = companySettingService;
     }
 
     public IActionResult Index()
@@ -258,12 +264,14 @@ public class ReportsController : Controller
         string actionName,
         string exportActionName)
     {
+        var settings = await _companySettingService.GetAsync();
         return new ReportPageViewModel<T>
         {
             Title = title,
             Description = description,
             ActionName = actionName,
             ExportActionName = exportActionName,
+            CurrencyCode = settings.CurrencyCode,
             Report = report,
             Warehouses = await BuildWarehouseOptionsAsync(),
             Products = await BuildProductOptionsAsync(),

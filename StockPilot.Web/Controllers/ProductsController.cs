@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using StockPilot.Application.Products.Dtos;
 using StockPilot.Application.Products.Services;
+using StockPilot.Application.Settings.Services;
 using StockPilot.Infrastructure.Persistence;
 using StockPilot.Shared.Constants;
 using StockPilot.Web.Models.Products;
@@ -15,11 +16,16 @@ public class ProductsController : Controller
 {
     private readonly IProductService _productService;
     private readonly AppDbContext _context;
+    private readonly ICompanySettingService _companySettingService;
 
-    public ProductsController(IProductService productService, AppDbContext context)
+    public ProductsController(
+        IProductService productService,
+        AppDbContext context,
+        ICompanySettingService companySettingService)
     {
         _productService = productService;
         _context = context;
+        _companySettingService = companySettingService;
     }
 
     public async Task<IActionResult> Index([FromQuery] ProductFilterDto filter)
@@ -199,6 +205,9 @@ public class ProductsController : Controller
     {
         var model = new ProductCreateViewModel();
         await PopulateLookupDataAsync(model);
+        var settings = await _companySettingService.GetAsync();
+        model.Product.VatRate = settings.DefaultVatRate;
+        model.Product.CriticalStockLevel = settings.DefaultCriticalStockLevel;
         return model;
     }
 

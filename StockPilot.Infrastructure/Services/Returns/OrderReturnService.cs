@@ -1,10 +1,14 @@
 using System.Data;
+using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using StockPilot.Application.Audits.Dtos;
 using StockPilot.Application.Audits.Services;
+using StockPilot.Application.Common.Services;
+using StockPilot.Application.Dashboard;
+using StockPilot.Application.Dashboard.Services;
 using StockPilot.Application.Notifications.Dtos;
 using StockPilot.Application.Notifications.Services;
 using StockPilot.Application.Orders;
@@ -18,6 +22,7 @@ using StockPilot.Application.Workflows.Services;
 using StockPilot.Domain.Entities;
 using StockPilot.Domain.Enums;
 using StockPilot.Infrastructure.Persistence;
+using StockPilot.Infrastructure.Services.Dashboard;
 using StockPilot.Shared.Constants;
 using StockPilot.Infrastructure.Services.Notifications;
 using StockPilot.Shared.Models;
@@ -31,7 +36,9 @@ public class OrderReturnService : IOrderReturnService
     private readonly AppDbContext _context;
     private readonly INotificationService _notificationService;
     private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly IDashboardBroadcaster _dashboardBroadcaster;
     private readonly IStockMovementService _stockMovementService;
+    private readonly ICacheInvalidationService? _cacheInvalidationService;
     private readonly IStatusHistoryService? _statusHistoryService;
     private readonly IWorkflowService _workflowService;
 
@@ -41,16 +48,32 @@ public class OrderReturnService : IOrderReturnService
         IStockMovementService stockMovementService,
         IAuditService auditService,
         INotificationService notificationService,
+        IDashboardBroadcaster dashboardBroadcaster,
         IWorkflowService workflowService,
-        IStatusHistoryService? statusHistoryService = null)
+        IStatusHistoryService? statusHistoryService = null,
+        ICacheInvalidationService? cacheInvalidationService = null)
     {
         _context = context;
         _httpContextAccessor = httpContextAccessor;
         _stockMovementService = stockMovementService;
         _auditService = auditService;
         _notificationService = notificationService;
+        _dashboardBroadcaster = dashboardBroadcaster;
         _statusHistoryService = statusHistoryService;
+        _cacheInvalidationService = cacheInvalidationService;
         _workflowService = workflowService;
+    }
+
+    public OrderReturnService(
+        AppDbContext context,
+        IHttpContextAccessor httpContextAccessor,
+        IStockMovementService stockMovementService,
+        IAuditService auditService,
+        INotificationService notificationService,
+        IWorkflowService workflowService,
+        IStatusHistoryService? statusHistoryService = null)
+        : this(context, httpContextAccessor, stockMovementService, auditService, notificationService, NullDashboardBroadcaster.Instance, workflowService, statusHistoryService)
+    {
     }
 
     public OrderReturnService(
@@ -317,6 +340,15 @@ public class OrderReturnService : IOrderReturnService
                     DeepLink = $"/Returns/Detail/{header.Id}"
                 });
                 await transaction.CommitAsync();
+                await PublishCreateUpdateAsync(header);
+                if (_cacheInvalidationService is not null)
+                {
+                    await _cacheInvalidationService.InvalidateReturnsAsync(CancellationToken.None);
+                    await _cacheInvalidationService.InvalidateInventoryAsync(CancellationToken.None);
+                    await _cacheInvalidationService.InvalidateDashboardAsync(CancellationToken.None);
+                    await _cacheInvalidationService.InvalidateReportsAsync(CancellationToken.None);
+                    await _cacheInvalidationService.InvalidateForecastsAsync(CancellationToken.None);
+                }
 
                 return OperationResult.Success($"Iade {header.ReturnNo} basariyla olusturuldu.");
             }
@@ -799,6 +831,16 @@ public class OrderReturnService : IOrderReturnService
                 await transaction.CommitAsync();
             }
 
+            await PublishStatusUpdateAsync(header, currentStatus, targetStatus);
+            if (_cacheInvalidationService is not null)
+            {
+                await _cacheInvalidationService.InvalidateReturnsAsync(CancellationToken.None);
+                await _cacheInvalidationService.InvalidateInventoryAsync(CancellationToken.None);
+                await _cacheInvalidationService.InvalidateDashboardAsync(CancellationToken.None);
+                await _cacheInvalidationService.InvalidateReportsAsync(CancellationToken.None);
+                await _cacheInvalidationService.InvalidateForecastsAsync(CancellationToken.None);
+            }
+
             return OperationResult.Success(targetStatus switch
             {
                 ReturnStatus.Approved => "Iade onaylandi.",
@@ -1000,6 +1042,135 @@ public class OrderReturnService : IOrderReturnService
         return currentDescription.Contains(noteLine, StringComparison.Ordinal)
             ? currentDescription
             : $"{currentDescription}{Environment.NewLine}{noteLine}";
+    }
+
+    private async Task PublishCreateUpdateAsync(ReturnHeader header)
+    {
+        try
+        {
+            await _dashboardBroadcaster.BroadcastAsync(new DashboardLiveUpdateDto
+            {
+                EventType = "return-created",
+                KpiDeltas =
+                [
+                    new DashboardKpiDeltaDto { Key = "pending-returns", Delta = 1 }
+                ],
+                Activities =
+                [
+                    new AuditActivityDto
+                    {
+                        EntityName = AuditEntities.Return,
+                        EntityId = header.Id,
+                        Action = AuditActions.Create,
+                        UserName = GetCurrentUserName(),
+                        Role = _httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.Role) ?? "System",
+                        TimestampUtc = DateTime.UtcNow,
+                        Success = true,
+                        Icon = "bi bi-arrow-counterclockwise",
+                        Title = "Yeni iade olusturuldu",
+                        Description = $"{header.ReturnNo} iade kaydi olusturuldu.",
+                        DetailUrl = $"/Returns/Detail/{header.Id}"
+                    }
+                ]
+            });
+        }
+        catch
+        {
+        }
+    }
+
+    private async Task PublishStatusUpdateAsync(ReturnHeader header, ReturnStatus previousStatus, ReturnStatus targetStatus)
+    {
+        try
+        {
+            var pendingDelta = 0;
+            if ((previousStatus is ReturnStatus.Pending or ReturnStatus.Approved) &&
+                targetStatus is ReturnStatus.Rejected or ReturnStatus.AddedToStock or ReturnStatus.Scrapped)
+            {
+                pendingDelta = -1;
+            }
+            else if (previousStatus == ReturnStatus.Pending && targetStatus == ReturnStatus.Approved)
+            {
+                pendingDelta = 0;
+            }
+
+            var chartDeltas = new List<DashboardChartDeltaDto>();
+            if (targetStatus == ReturnStatus.Approved)
+            {
+                chartDeltas.Add(new DashboardChartDeltaDto
+                {
+                    ChartKey = "workflowStatusDistribution",
+                    Label = "Bekleyen",
+                    SeriesDeltas = [ new DashboardChartSeriesDeltaDto { SeriesLabel = "Workflow", Delta = -1 } ]
+                });
+                chartDeltas.Add(new DashboardChartDeltaDto
+                {
+                    ChartKey = "workflowStatusDistribution",
+                    Label = "Onaylanan",
+                    SeriesDeltas = [ new DashboardChartSeriesDeltaDto { SeriesLabel = "Workflow", Delta = 1 } ]
+                });
+            }
+            else if (targetStatus == ReturnStatus.Rejected)
+            {
+                chartDeltas.Add(new DashboardChartDeltaDto
+                {
+                    ChartKey = "workflowStatusDistribution",
+                    Label = "Bekleyen",
+                    SeriesDeltas = [ new DashboardChartSeriesDeltaDto { SeriesLabel = "Workflow", Delta = -1 } ]
+                });
+                chartDeltas.Add(new DashboardChartDeltaDto
+                {
+                    ChartKey = "workflowStatusDistribution",
+                    Label = "Reddedilen",
+                    SeriesDeltas = [ new DashboardChartSeriesDeltaDto { SeriesLabel = "Workflow", Delta = 1 } ]
+                });
+            }
+            else if (targetStatus is ReturnStatus.AddedToStock or ReturnStatus.Scrapped)
+            {
+                chartDeltas.Add(new DashboardChartDeltaDto
+                {
+                    ChartKey = "workflowStatusDistribution",
+                    Label = "Onaylanan",
+                    SeriesDeltas = [ new DashboardChartSeriesDeltaDto { SeriesLabel = "Workflow", Delta = -1 } ]
+                });
+            }
+
+            await _dashboardBroadcaster.BroadcastAsync(new DashboardLiveUpdateDto
+            {
+                EventType = "return-status-changed",
+                KpiDeltas =
+                [
+                    new DashboardKpiDeltaDto { Key = "pending-returns", Delta = pendingDelta }
+                ],
+                ChartDeltas = chartDeltas,
+                Activities =
+                [
+                    new AuditActivityDto
+                    {
+                        EntityName = AuditEntities.Return,
+                        EntityId = header.Id,
+                        Action = targetStatus switch
+                        {
+                            ReturnStatus.Approved => AuditActions.Approve,
+                            ReturnStatus.Rejected => AuditActions.Reject,
+                            ReturnStatus.AddedToStock or ReturnStatus.Scrapped => AuditActions.StockApplied,
+                            _ => AuditActions.StatusChange
+                        },
+                        UserName = GetCurrentUserName(),
+                        Role = _httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.Role) ?? "System",
+                        TimestampUtc = DateTime.UtcNow,
+                        Success = true,
+                        Icon = "bi bi-arrow-counterclockwise",
+                        Title = "Iade durumu guncellendi",
+                        Description = $"{header.ReturnNo} iadesi {ReturnStatusWorkflow.GetDisplayName(targetStatus)} durumuna alindi.",
+                        DetailUrl = $"/Returns/Detail/{header.Id}"
+                    }
+                ]
+            });
+        }
+        catch
+        {
+        }
     }
 
     private static bool IsRetryableCreateException(Exception exception)

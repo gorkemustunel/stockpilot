@@ -1,6 +1,11 @@
 @model StatCardModel
 
-<article class="panel-card stat-card stat-card-@Model.Color">
+<article class="panel-card stat-card stat-card-@Model.Color"
+         data-stat-card
+         data-stat-key="@Model.DataKey"
+         data-stat-value="@Model.RawValue?.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+         data-stat-kind="@Model.ValueKind"
+         data-stat-currency="@Model.CurrencyCode">
     <div class="stat-card-top">
         <span class="stat-card-icon"><i class="@Model.Icon"></i></span>
         <small>@Model.Title</small>

@@ -1,0 +1,403 @@
+@model StockPilot.Web.Models.Forecasts.ForecastPageViewModel
+@using System.Text.Json
+@using StockPilot.Web.Models.SharedComponents
+@{
+    ViewData["Title"] = Model.Title;
+    StockPilot.Web.Models.SharedComponents.StatusBadgeVariant ResolveVariant(string? value) => value?.ToLowerInvariant() switch
+    {
+        "critical" => StockPilot.Web.Models.SharedComponents.StatusBadgeVariant.Deleted,
+        "warning" => StockPilot.Web.Models.SharedComponents.StatusBadgeVariant.Passive,
+        "decreasing" => StockPilot.Web.Models.SharedComponents.StatusBadgeVariant.Deleted,
+        "medium" => StockPilot.Web.Models.SharedComponents.StatusBadgeVariant.Passive,
+        _ => StockPilot.Web.Models.SharedComponents.StatusBadgeVariant.Active
+    };
+
+    var pageHeader = new PageHeaderModel
+    {
+        Title = Model.Title,
+        Description = Model.Description,
+        PrimaryButtonText = "Yenile",
+        PrimaryButtonLink = string.Empty,
+        PrimaryButtonIcon = "bi bi-arrow-clockwise"
+    };
+
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Tahmin ve Planlama", Controller = "Forecasts", Action = "Index", IsActive = true }
+        ]
+    };
+
+    var summaryCards = new List<StatCardModel>
+    {
+        new() { Icon = "bi bi-box-seam", Title = "Analiz Edilen Urun", Value = Model.Summary.TotalAnalyzedProducts.ToString("N0"), Description = "Filtreye uyan toplam kayit", Color = "primary" },
+        new() { Icon = "bi bi-exclamation-triangle", Title = "Kritik Urun", Value = Model.Summary.CriticalProducts.ToString("N0"), Description = "7 gun icinde stok bitme riski", Color = "danger" },
+        new() { Icon = "bi bi-clock-history", Title = "7 Gun Icinde Bitecek", Value = Model.Summary.StockoutWithin7Days.ToString("N0"), Description = "Acil aksiyon bekleyen urunler", Color = "warning" },
+        new() { Icon = "bi bi-calendar2-week", Title = "30 Gun Icinde Bitecek", Value = Model.Summary.StockoutWithin30Days.ToString("N0"), Description = "Yakindan izlenmesi gereken urunler", Color = "info" },
+        new() { Icon = "bi bi-cart-plus", Title = "Siparis Onerilen", Value = Model.Summary.ReorderRecommendedProducts.ToString("N0"), Description = "Yeniden siparis gerektirenler", Color = "success" },
+        new() { Icon = "bi bi-graph-up-arrow", Title = "Artan Talep", Value = Model.Summary.IncreasingDemandProducts.ToString("N0"), Description = "Talebi yukselen urunler", Color = "primary" },
+        new() { Icon = "bi bi-graph-down-arrow", Title = "Azalan Talep", Value = Model.Summary.DecreasingDemandProducts.ToString("N0"), Description = "Talebi dusen urunler", Color = "secondary" },
+        new() { Icon = "bi bi-bag-check", Title = "Toplam Oneri Miktari", Value = Model.Summary.TotalRecommendedPurchaseQuantity.ToString("N0"), Description = "Oncelikli siparis toplamı", Color = "dark" }
+    };
+
+    var chartData = JsonSerializer.Deserialize<JsonElement>(Model.ChartDataJson);
+    var stockoutBuckets = chartData.GetProperty("stockoutBuckets");
+    var trendBuckets = chartData.GetProperty("trendBuckets");
+    var warehouseRisk = chartData.GetProperty("warehouseRisk");
+    var criticalTop = chartData.GetProperty("criticalTop");
+    var recommendedTop = chartData.GetProperty("recommendedTop");
+
+    var canSeeCost = Model.CanSeeCost;
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+<partial name="Components/_PageHeader" model="pageHeader" />
+
+<div class="row g-4 mb-4">
+    @foreach (var card in summaryCards)
+    {
+        <div class="col-12 col-sm-6 col-xxl-3 d-flex">
+            <partial name="Components/_StatCard" model="card" />
+        </div>
+    }
+</div>
+
+<div class="panel-card section-shell mb-4">
+    <div class="panel-header mb-3">
+        <div>
+            <h3>Filtreler</h3>
+            <p>Depo, kategori ve risk kriterlerine gore tahminleri daraltin.</p>
+        </div>
+        <form asp-action="Index" asp-controller="Forecasts" method="post" class="d-inline">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-clockwise me-1"></i>Yenile</button>
+        </form>
+    </div>
+
+    <form method="get" asp-controller="Forecasts" asp-action="@(Model.ShowRecommendationsOnly ? "ReorderRecommendations" : "Index")" class="row g-3">
+        <div class="col-12 col-md-4">
+            <label class="form-label">Arama</label>
+            <input type="search" name="Search" value="@Model.Filter.Search" class="form-control" placeholder="SKU, urun, depo ara" />
+        </div>
+        <div class="col-12 col-md-2">
+            <label class="form-label">Depo</label>
+            <select name="WarehouseId" class="form-select">
+                <option value="">Tum depolar</option>
+                @foreach (var warehouse in Model.Warehouses)
+                {
+                    <option value="@warehouse.Value" selected="@(warehouse.Selected ? "selected" : null)">@warehouse.Text</option>
+                }
+            </select>
+        </div>
+        <div class="col-12 col-md-2">
+            <label class="form-label">Kategori</label>
+            <select name="CategoryId" class="form-select">
+                <option value="">Tum kategoriler</option>
+                @foreach (var category in Model.Categories)
+                {
+                    <option value="@category.Value" selected="@(category.Selected ? "selected" : null)">@category.Text</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label">Risk</label>
+            <select name="Severity" class="form-select">
+                <option value="">Tum riskler</option>
+                <option value="Critical" selected="@(string.Equals(Model.Filter.Severity, "Critical", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">Critical</option>
+                <option value="Warning" selected="@(string.Equals(Model.Filter.Severity, "Warning", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">Warning</option>
+                <option value="Info" selected="@(string.Equals(Model.Filter.Severity, "Info", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">Info</option>
+                <option value="Healthy" selected="@(string.Equals(Model.Filter.Severity, "Healthy", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">Healthy</option>
+                <option value="NoDemand" selected="@(string.Equals(Model.Filter.Severity, "NoDemand", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">NoDemand</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label">Trend</label>
+            <select name="DemandTrend" class="form-select">
+                <option value="">Tum trendler</option>
+                <option value="Increasing" selected="@(string.Equals(Model.Filter.DemandTrend, "Increasing", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">Increasing</option>
+                <option value="Stable" selected="@(string.Equals(Model.Filter.DemandTrend, "Stable", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">Stable</option>
+                <option value="Decreasing" selected="@(string.Equals(Model.Filter.DemandTrend, "Decreasing", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">Decreasing</option>
+                <option value="InsufficientData" selected="@(string.Equals(Model.Filter.DemandTrend, "InsufficientData", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">InsufficientData</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-2">
+            <label class="form-label">7/30 Gun</label>
+            <input type="number" name="StockoutWithinDays" value="@Model.Filter.StockoutWithinDays" class="form-control" placeholder="Gun" min="1" />
+        </div>
+        <div class="col-12 col-md-2">
+            <label class="form-label">Sayfa Boyutu</label>
+            <select name="PageSize" class="form-select">
+                @foreach (var size in new[] { 10, 20, 50 })
+                {
+                    <option value="@size" selected="@(Model.Forecasts.PageSize == size ? "selected" : null)">@size / sayfa</option>
+                }
+            </select>
+        </div>
+        <div class="col-12 d-flex gap-2 justify-content-end">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-funnel me-1"></i>Filtrele</button>
+            <a asp-action="@(Model.ShowRecommendationsOnly ? "ReorderRecommendations" : "Index")" class="btn btn-outline-secondary"><i class="bi bi-arrow-counterclockwise me-1"></i>Temizle</a>
+        </div>
+    </form>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-12 col-xl-6">
+        <div class="panel-card section-shell h-100">
+            <div class="panel-header mb-3">
+                <div>
+                    <h3>Onumuzdeki 30 Gunde Stok Tukenme Dagilimi</h3>
+                    <p>Kritik, uyari ve saglikli araliklari birlikte gorun.</p>
+                </div>
+            </div>
+            <canvas height="230" data-forecast-chart="stockout"></canvas>
+        </div>
+    </div>
+    <div class="col-12 col-xl-6">
+        <div class="panel-card section-shell h-100">
+            <div class="panel-header mb-3">
+                <div>
+                    <h3>Artan ve Azalan Talep Dagilimi</h3>
+                    <p>Taleptaki yon degisimini tek bakista izleyin.</p>
+                </div>
+            </div>
+            <canvas height="230" data-forecast-chart="trend"></canvas>
+        </div>
+    </div>
+    <div class="col-12 col-xl-4">
+        <div class="panel-card section-shell h-100">
+            <div class="panel-header mb-3">
+                <div>
+                    <h3>Depo Bazli Riskli Urun Sayisi</h3>
+                    <p>En cok risk barindiran depolar.</p>
+                </div>
+            </div>
+            <canvas height="230" data-forecast-chart="warehouse"></canvas>
+        </div>
+    </div>
+    <div class="col-12 col-xl-4">
+        <div class="panel-card section-shell h-100">
+            <div class="panel-header mb-3">
+                <div>
+                    <h3>En Kritik 10 Urun</h3>
+                    <p>Stok tukenme riski en yuksek kayitlar.</p>
+                </div>
+            </div>
+            <canvas height="230" data-forecast-chart="critical"></canvas>
+        </div>
+    </div>
+    <div class="col-12 col-xl-4">
+        <div class="panel-card section-shell h-100">
+            <div class="panel-header mb-3">
+                <div>
+                    <h3>En Yuksek Onerilen Siparis Miktarlari</h3>
+                    <p>Alim aksiyonu en acil olan urunler.</p>
+                </div>
+            </div>
+            <canvas height="230" data-forecast-chart="recommended"></canvas>
+        </div>
+    </div>
+</div>
+
+<div class="panel-card section-shell">
+    <div class="panel-header mb-3">
+        <div>
+            <h3>@(Model.ShowRecommendationsOnly ? "Yeniden Siparis Onerileri" : "Urun Tahminleri")</h3>
+            <p>SKU, mevcut stok, trend ve risk durumlarini inceleyin.</p>
+        </div>
+        <span class="panel-tag">@Model.Forecasts.TotalCount kayit</span>
+    </div>
+
+    @if (!Model.Forecasts.Items.Any())
+    {
+        <partial name="Components/_EmptyState" model="@(new EmptyStateModel
+        {
+            Icon = "bi bi-search",
+            Title = "Tahmin kaydi bulunmuyor.",
+            Description = "Filtrelerinize uygun forecast kaydi bulunamadi."
+        })" />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table sp-table align-middle">
+                <thead>
+                    <tr>
+                        <th>SKU</th>
+                        <th>Urun</th>
+                        <th>Depo</th>
+                        <th class="text-end">Mevcut stok</th>
+                        <th class="text-end">Gunluk talep</th>
+                        <th class="text-end">Kalan gun</th>
+                        @if (canSeeCost)
+                        {
+                            <th class="text-end">Safety stock</th>
+                            <th class="text-end">Reorder point</th>
+                            <th class="text-end">Bekleyen siparis</th>
+                            <th class="text-end">Onerilen miktar</th>
+                        }
+                        <th>Trend</th>
+                        <th>Güven</th>
+                        <th>Risk</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Forecasts.Items)
+                    {
+                        <tr>
+                            <td><strong>@item.Sku</strong></td>
+                            <td>@item.ProductName</td>
+                            <td>@item.WarehouseName</td>
+                            <td class="text-end">@item.CurrentStock.ToString("N0")</td>
+                            <td class="text-end">@item.AverageDailyDemand.ToString("N2")</td>
+                            <td class="text-end">@(item.ForecastedDaysUntilStockout >= 9999m ? "∞" : item.ForecastedDaysUntilStockout.ToString("N1"))</td>
+                            @if (canSeeCost)
+                            {
+                                <td class="text-end">@item.SafetyStock.ToString("N0")</td>
+                                <td class="text-end">@item.ReorderPoint.ToString("N0")</td>
+                                <td class="text-end">@item.OpenPurchaseOrderQuantity.ToString("N0")</td>
+                                <td class="text-end">@item.RecommendedReorderQuantity.ToString("N0")</td>
+                            }
+                            <td>
+                                <partial name="Components/_StatusBadge" model="@(new StatusBadgeModel { Variant = ResolveVariant(item.DemandTrend), Text = item.DemandTrend, AdditionalClass = "text-uppercase" })" />
+                            </td>
+                            <td>
+                                <partial name="Components/_StatusBadge" model="@(new StatusBadgeModel { Variant = ResolveVariant(item.ConfidenceLevel), Text = item.ConfidenceLevel, AdditionalClass = "text-uppercase" })" />
+                            </td>
+                            <td>
+                                <partial name="Components/_StatusBadge" model="@(new StatusBadgeModel { Variant = ResolveVariant(item.Severity), Text = item.Severity, AdditionalClass = "text-uppercase" })" />
+                            </td>
+                            <td class="text-end">
+                                <a asp-action="Detail" asp-route-productId="@item.ProductId" asp-route-warehouseId="@item.WarehouseId" class="btn btn-outline-secondary btn-sm">Detay</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.Forecasts.TotalPages > 1)
+        {
+            <nav class="mt-4">
+                <ul class="pagination sp-pagination justify-content-end mb-0">
+                    @for (var i = 1; i <= Model.Forecasts.TotalPages; i++)
+                    {
+                        <li class="page-item @(i == Model.Forecasts.Page ? "active" : string.Empty)">
+                            <a class="page-link" asp-action="@(Model.ShowRecommendationsOnly ? "ReorderRecommendations" : "Index")" asp-route-Page="@i" asp-route-PageSize="@Model.Forecasts.PageSize" asp-route-Search="@Model.Filter.Search" asp-route-WarehouseId="@Model.Filter.WarehouseId" asp-route-CategoryId="@Model.Filter.CategoryId" asp-route-Severity="@Model.Filter.Severity" asp-route-DemandTrend="@Model.Filter.DemandTrend" asp-route-StockoutWithinDays="@Model.Filter.StockoutWithinDays">@i</a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        }
+    }
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+    const forecastChartData = @Html.Raw(Model.ChartDataJson);
+
+    const chartColors = {
+        blue: '#4f7cff',
+        green: '#2fbf71',
+        amber: '#f5a524',
+        red: '#ef5d5d',
+        slate: '#64748b',
+        teal: '#14b8a6'
+    };
+
+    const createChart = (canvas, config) => {
+        if (!canvas) return;
+        new Chart(canvas, config);
+    };
+
+    const stockoutCanvas = document.querySelector('[data-forecast-chart="stockout"]');
+    createChart(stockoutCanvas, {
+        type: 'doughnut',
+        data: {
+            labels: forecastChartData.stockoutBuckets.map(x => x.Label),
+            datasets: [{
+                data: forecastChartData.stockoutBuckets.map(x => x.Count),
+                backgroundColor: [chartColors.red, chartColors.amber, chartColors.green],
+                borderWidth: 0
+            }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+    });
+
+    const trendCanvas = document.querySelector('[data-forecast-chart="trend"]');
+    createChart(trendCanvas, {
+        type: 'doughnut',
+        data: {
+            labels: forecastChartData.trendBuckets.map(x => x.Label),
+            datasets: [{
+                data: forecastChartData.trendBuckets.map(x => x.Count),
+                backgroundColor: [chartColors.green, chartColors.red, chartColors.slate, chartColors.amber],
+                borderWidth: 0
+            }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+    });
+
+    const warehouseCanvas = document.querySelector('[data-forecast-chart="warehouse"]');
+    createChart(warehouseCanvas, {
+        type: 'bar',
+        data: {
+            labels: forecastChartData.warehouseRisk.map(x => x.Label),
+            datasets: [{
+                label: 'Riskli urun',
+                data: forecastChartData.warehouseRisk.map(x => x.Count),
+                backgroundColor: chartColors.blue,
+                borderRadius: 10
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            indexAxis: 'y',
+            plugins: { legend: { display: false } }
+        }
+    });
+
+    const criticalCanvas = document.querySelector('[data-forecast-chart="critical"]');
+    createChart(criticalCanvas, {
+        type: 'bar',
+        data: {
+            labels: forecastChartData.criticalTop.map(x => x.Label),
+            datasets: [{
+                label: 'Gun',
+                data: forecastChartData.criticalTop.map(x => x.Value),
+                backgroundColor: chartColors.red,
+                borderRadius: 10
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            indexAxis: 'y',
+            plugins: { legend: { display: false } }
+        }
+    });
+
+    const recommendedCanvas = document.querySelector('[data-forecast-chart="recommended"]');
+    createChart(recommendedCanvas, {
+        type: 'bar',
+        data: {
+            labels: forecastChartData.recommendedTop.map(x => x.Label),
+            datasets: [{
+                label: 'Miktar',
+                data: forecastChartData.recommendedTop.map(x => x.Value),
+                backgroundColor: chartColors.teal,
+                borderRadius: 10
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            indexAxis: 'y',
+            plugins: { legend: { display: false } }
+        }
+    });
+
+</script>

@@ -38,7 +38,7 @@
     {
         new StatCardModel { Icon = "bi bi-list-ul", Title = "Kayit Sayisi", Value = Model.Report.Summary.TotalRecords.ToString("N0"), Description = "Filtrelenmis stok kayitlari", Color = "primary" },
         new StatCardModel { Icon = "bi bi-box-seam", Title = "Toplam Miktar", Value = Model.Report.Summary.TotalQuantity.ToString("N0"), Description = "Tum stok miktari", Color = "info" },
-        new StatCardModel { Icon = "bi bi-cash-stack", Title = "Stok Degeri", Value = Model.Report.Summary.TotalAmount.ToString("N2") + " TL", Description = "Alis fiyatina gore stok degeri", Color = "success" },
+        new StatCardModel { Icon = "bi bi-cash-stack", Title = "Stok Degeri", Value = Model.Report.Summary.TotalAmount.ToString("N2") + " " + CurrencyDisplayHelper.GetDisplayLabel(Model.CurrencyCode), Description = "Alis fiyatina gore stok degeri", Color = "success" },
         new StatCardModel { Icon = "bi bi-exclamation-triangle", Title = "Kritik Kayit", Value = Model.Report.Summary.SecondaryMetricValue.ToString("N0"), Description = "Esik altinda kalan stoklar", Color = "warning" }
     };
 }
@@ -98,7 +98,7 @@
                 {
                     var badge = new StatusBadgeModel { Text = item.IsCritical ? "Kritik" : "Normal", Variant = item.IsCritical ? StatusBadgeVariant.Passive : StatusBadgeVariant.Active };
                     <tr>
-                        <td><strong>@item.SKU</strong></td><td>@item.ProductName</td><td>@item.CategoryName</td><td>@item.BrandName</td><td>@item.SupplierName</td><td>@item.WarehouseName</td><td>@item.Quantity</td><td>@item.CriticalStockLevel</td><td>@item.StockValue.ToString("N2") TL</td><td><partial name="Components/_StatusBadge" model="badge" /></td>
+                        <td><strong>@item.SKU</strong></td><td>@item.ProductName</td><td>@item.CategoryName</td><td>@item.BrandName</td><td>@item.SupplierName</td><td>@item.WarehouseName</td><td>@item.Quantity</td><td>@item.CriticalStockLevel</td><td>@item.StockValue.ToString("N2") @CurrencyDisplayHelper.GetDisplayLabel(Model.CurrencyCode)</td><td><partial name="Components/_StatusBadge" model="badge" /></td>
                         @if (Model.CanSeeStockDetails){<td><a asp-controller="Stocks" asp-action="Detail" asp-route-id="@item.StockId" class="btn btn-outline-secondary btn-sm">Detay</a></td>}
                     </tr>
                 }

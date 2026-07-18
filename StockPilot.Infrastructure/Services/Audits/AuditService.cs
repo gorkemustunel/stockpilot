@@ -459,6 +459,7 @@ public class AuditService : IAuditService
             AuditEntities.Return => "Iade",
             AuditEntities.StockAdjustment => "Stok Duzeltme",
             AuditEntities.ExcelImport => "Excel Import",
+            AuditEntities.Settings => "Ayarlar",
             AuditEntities.Workflow => "Workflow",
             _ => entityName
         };
@@ -504,6 +505,7 @@ public class AuditService : IAuditService
             AuditEntities.Return => "bi bi-arrow-counterclockwise",
             AuditEntities.StockAdjustment => "bi bi-sliders",
             AuditEntities.ExcelImport => "bi bi-file-earmark-arrow-up",
+            AuditEntities.Settings => "bi bi-gear",
             AuditEntities.Workflow => "bi bi-ui-checks-grid",
             _ => "bi bi-activity"
         };
@@ -528,6 +530,7 @@ public class AuditService : IAuditService
             AuditEntities.PurchaseOrder => $"/PurchaseOrders/Detail/{entityId.Value}",
             AuditEntities.Order => $"/Orders/Detail/{entityId.Value}",
             AuditEntities.Return => $"/Returns/Detail/{entityId.Value}",
+            AuditEntities.Settings => "/Settings",
             _ => null
         };
     }

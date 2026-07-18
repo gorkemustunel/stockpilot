@@ -1,0 +1,206 @@
+@model StockPilot.Web.Models.Forecasts.ForecastDetailViewModel
+@using System.Text.Json
+@using StockPilot.Web.Models.SharedComponents
+@{
+    ViewData["Title"] = "Urun Tahmin Detayi";
+    var forecast = Model.Forecast;
+    StockPilot.Web.Models.SharedComponents.StatusBadgeVariant ResolveVariant(string? value) => value?.ToLowerInvariant() switch
+    {
+        "critical" => StockPilot.Web.Models.SharedComponents.StatusBadgeVariant.Deleted,
+        "warning" => StockPilot.Web.Models.SharedComponents.StatusBadgeVariant.Passive,
+        "decreasing" => StockPilot.Web.Models.SharedComponents.StatusBadgeVariant.Deleted,
+        "medium" => StockPilot.Web.Models.SharedComponents.StatusBadgeVariant.Passive,
+        _ => StockPilot.Web.Models.SharedComponents.StatusBadgeVariant.Active
+    };
+
+    var breadcrumb = new BreadcrumbModel
+    {
+        Items =
+        [
+            new BreadcrumbItemModel { Text = "Dashboard", Controller = "Home", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Tahmin ve Planlama", Controller = "Forecasts", Action = "Index" },
+            new BreadcrumbItemModel { Text = "Detay", Controller = "Forecasts", Action = "Detail", IsActive = true }
+        ]
+    };
+
+    var overviewCards = new List<StatCardModel>
+    {
+        new() { Icon = "bi bi-box-seam", Title = "Mevcut Stok", Value = forecast.CurrentStock.ToString("N0"), Description = "Anlik stok miktari", Color = "primary" },
+        new() { Icon = "bi bi-graph-up-arrow", Title = "Gunluk Talep", Value = forecast.AverageDailyDemand.ToString("N2"), Description = "Ağırlıklı ortalama talep", Color = "info" },
+        new() { Icon = "bi bi-clock-history", Title = "Kalan Gun", Value = (forecast.ForecastedDaysUntilStockout >= 9999m ? "∞" : forecast.ForecastedDaysUntilStockout.ToString("N1")), Description = "Stok tukenme tahmini", Color = "warning" },
+        new() { Icon = "bi bi-cart-plus", Title = "Onerilen Miktar", Value = forecast.RecommendedReorderQuantity.ToString("N0"), Description = "Tavsiye edilen siparis miktari", Color = "success" },
+        new() { Icon = "bi bi-shield-check", Title = "Guvenlik Stoku", Value = forecast.SafetyStock.ToString("N0"), Description = "Hesaplanan guvenlik stoku", Color = "secondary" },
+        new() { Icon = "bi bi-arrow-repeat", Title = "Reorder Point", Value = forecast.ReorderPoint.ToString("N0"), Description = "Yeniden siparis esigi", Color = "dark" }
+    };
+}
+
+<partial name="Components/_Breadcrumb" model="breadcrumb" />
+
+<section class="module-hero section-shell mb-4">
+    <div class="module-hero-bar">
+        <div class="module-hero-copy">
+            <span class="section-kicker">Tahmin Detayi</span>
+            <h2 class="module-title">@forecast.ProductName</h2>
+            <p class="module-text">SKU: @forecast.Sku | Depo: @forecast.WarehouseName | Risk: @forecast.Severity</p>
+        </div>
+        <div class="module-action-group">
+            <partial name="Components/_StatusBadge" model="@(new StatusBadgeModel { Variant = ResolveVariant(forecast.Severity), Text = forecast.Severity, AdditionalClass = "text-uppercase" })" />
+        </div>
+    </div>
+</section>
+
+<div class="row g-4 mb-4">
+    @foreach (var card in overviewCards)
+    {
+        <div class="col-12 col-md-6 col-xxl-4 d-flex">
+            <partial name="Components/_StatCard" model="card" />
+        </div>
+    }
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-12 col-xl-8">
+        <div class="panel-card section-shell h-100">
+            <div class="panel-header mb-3">
+                <div>
+                    <h3>Son 90 Gunluk Talep ve Hareketler</h3>
+                    <p>Gunluk talep, stok hareketi ve risk seyrini izleyin.</p>
+                </div>
+            </div>
+            @if (!forecast.History.Any())
+            {
+                <partial name="Components/_EmptyState" model="@(new EmptyStateModel
+                {
+                    Icon = "bi bi-graph-down",
+                    Title = "Tarihsel veri bulunmuyor.",
+                    Description = "Bu urun icin yeterli hareket verisi henuz yok."
+                })" />
+            }
+            else
+            {
+                <canvas height="260" data-forecast-history="true"></canvas>
+            }
+        </div>
+    </div>
+    <div class="col-12 col-xl-4">
+        <div class="panel-card section-shell h-100">
+            <div class="panel-header mb-3">
+                <div>
+                    <h3>Hesaplama Aciklamasi</h3>
+                    <p>Kullandigimiz degerleri tek tek gorebilirsiniz.</p>
+                </div>
+            </div>
+
+            <div class="forecast-formula-list">
+                @foreach (var item in forecast.FormulaValues)
+                {
+                    <div class="forecast-formula-item">
+                        <span>@item.Label</span>
+                        <strong>@item.Value</strong>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-12 col-xl-7">
+        <div class="panel-card section-shell h-100">
+            <div class="panel-header mb-3">
+                <div>
+                    <h3>Acik Satin Alma Siparisleri</h3>
+                    <p>Bekleyen siparisler talep tahminine dusus olarak yansir.</p>
+                </div>
+            </div>
+            @if (!forecast.OpenPurchaseOrders.Any())
+            {
+                <partial name="Components/_EmptyState" model="@(new EmptyStateModel
+                {
+                    Icon = "bi bi-receipt",
+                    Title = "Acik satin alma siparisi bulunmuyor.",
+                    Description = "Bu urun icin bekleyen siparis kaydi yok."
+                })" />
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table sp-table align-middle">
+                        <thead>
+                            <tr>
+                                <th>Siparis No</th>
+                                <th>Depo</th>
+                                <th>Durum</th>
+                                <th class="text-end">Miktar</th>
+                                <th>Tarih</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in forecast.OpenPurchaseOrders)
+                            {
+                                <tr>
+                                    <td><strong>@item.PurchaseOrderNumber</strong></td>
+                                    <td>@item.WarehouseName</td>
+                                    <td>@item.Status</td>
+                                    <td class="text-end">@item.OpenQuantity.ToString("N0")</td>
+                                    <td>@item.OrderDate.ToLocalTime().ToString("dd.MM.yyyy")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+    <div class="col-12 col-xl-5">
+        <div class="panel-card section-shell h-100">
+            <div class="panel-header mb-3">
+                <div>
+                    <h3>Hesaplama Formulu</h3>
+                    <p>Karar noktalarinin nasil olustugunu aciklayin.</p>
+                </div>
+            </div>
+            <div class="forecast-explanation">
+                <p>@forecast.Explanation</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+    const historyData = @Html.Raw(JsonSerializer.Serialize(forecast.History));
+    const canvas = document.querySelector('[data-forecast-history="true"]');
+    if (canvas && historyData.length) {
+        new Chart(canvas, {
+            type: 'line',
+            data: {
+                labels: historyData.map(x => new Date(x.date).toLocaleDateString('tr-TR')),
+                datasets: [
+                    {
+                        label: 'Gunluk talep',
+                        data: historyData.map(x => x.dailyDemand),
+                        borderColor: '#4f7cff',
+                        backgroundColor: 'rgba(79,124,255,.14)',
+                        tension: 0.35,
+                        fill: true
+                    },
+                    {
+                        label: 'Hareket',
+                        data: historyData.map(x => x.movementQuantity),
+                        borderColor: '#2fbf71',
+                        backgroundColor: 'rgba(47,191,113,.14)',
+                        tension: 0.35,
+                        fill: true
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom' } }
+            }
+        });
+    }
+
+</script>
