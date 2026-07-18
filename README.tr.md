@@ -1,19 +1,27 @@
 # StockPilot
 
-StockPilot, depo, sipariş, iade, satın alma, raporlama, workflow ve stok operasyonlarını yöneten katmanlı bir ASP.NET Core MVC ERP uygulamasıdır.
+StockPilot, stok, satış, satın alma, iade, raporlama, workflow onayları, tahminleme ve operasyon görünürlüğü için hazırlanmış katmanlı bir ASP.NET Core ERP uygulamasıdır.
 
-Amacı; günlük operasyonları sade, okunabilir ve bakımı kolay bir yapıda sunmaktır.
+Amaç; sadece çalışan bir uygulama sunmak değil, aynı zamanda portfolyoda ve mülakatta rahat anlatılabilecek, gerçek iş akışları içeren tutarlı bir sistem göstermek.
 
-## Öne Çıkanlar
+## Bir Bakışta
 
-- Role bazlı kimlik doğrulama ve yetkilendirme
-- Gerçek zamanlı dashboard, insight, bildirim ve aktivite akışı
+- Kimlik doğrulama ve role dayalı erişim
+- Canlı dashboard, KPI, insight, bildirim ve aktivite akışı
 - Ürün, kategori, marka, tedarikçi, depo, stok ve stok hareketleri
-- Satış siparişleri, satın alma siparişleri ve iadeler
-- Raporlar, audit, workflow, forecast ve health check desteği
-- Docker, Redis, Hangfire, Swagger ve API katmanı
+- Siparişler, satın alma siparişleri ve iadeler
+- Raporlar, audit, ayarlar, tahminleme ve içe aktarma merkezleri
+- Swagger API, JWT, Redis cache, Hangfire ve Docker Compose desteği
 
-## Kullanılan Teknolojiler
+## Bu Projeyi Güçlü Gösteren Noktalar
+
+- Katmanlı mimari net şekilde ayrılmıştır.
+- İş kuralları controller içinde değil, servis katmanında yönetilir.
+- Dashboard, listeler, formlar ve empty state ekranları aynı görsel dili paylaşır.
+- Health check, structured logging, cache invalidation, recurring job ve API desteği vardır.
+- Proje, ekran görüntüsü, canlı demo ve mimari anlatım için uygundur.
+
+## Teknoloji Yığını
 
 - ASP.NET Core MVC
 - ASP.NET Core Web API
@@ -22,8 +30,8 @@ Amacı; günlük operasyonları sade, okunabilir ve bakımı kolay bir yapıda s
 - Redis
 - Hangfire
 - SignalR
-- Bootstrap 5
 - Chart.js
+- Bootstrap 5
 - Razor Views
 - Serilog
 - Docker
@@ -33,11 +41,11 @@ Amacı; günlük operasyonları sade, okunabilir ve bakımı kolay bir yapıda s
 
 StockPilot katmanlı mimari ile geliştirilmiştir:
 
-- `StockPilot.Web`: MVC arayüzü, API controller’lar, view’lar, hub yapıları, layout ve uygulama başlangıcı
-- `StockPilot.Application`: servisler, DTO’lar, doğrulama ve kullanım senaryoları
+- `StockPilot.Web`: MVC arayüzü, API controller’lar, hub yapıları, view’lar, layout ve uygulama başlangıcı
+- `StockPilot.Application`: DTO’lar, servisler, doğrulama ve kullanım senaryoları
 - `StockPilot.Domain`: entity’ler, enum’lar, identity tipleri ve çekirdek iş kavramları
 - `StockPilot.Infrastructure`: EF Core, persistence, cache, entegrasyonlar, background job’lar ve veri erişimi
-- `StockPilot.Shared`: ortak sabitler, modeller, helper’lar ve sonuç tipleri
+- `StockPilot.Shared`: ortak sabitler, helper’lar, modeller ve sonuç tipleri
 
 ```mermaid
 flowchart LR
@@ -68,27 +76,41 @@ flowchart LR
 
 ## Ana İş Akışları
 
-- **Purchase -> Stock In**: onaylanan satın alma akışları stok hareket katmanı ile stok artırır
-- **Order -> Stock Out**: sevk edilen siparişler stok hareketleri üzerinden stok düşürür
-- **Return -> Stock In / Scrap**: onaylanan iadeler stoğa geri eklenebilir veya hurdaya ayrılabilir
-- **Stock Adjustment Approval**: stok düzeltmeleri uygulanmadan önce onay sürecinden geçebilir
+- **Purchase -> Stock In**: onaylanan satın alma akışları stok hareket katmanı ile stok artırır.
+- **Order -> Stock Out**: sevk edilen siparişler stok hareketleri üzerinden stok düşürür.
+- **Return -> Stock In / Scrap**: onaylanan iadeler stoğa geri eklenebilir veya hurdaya ayrılabilir.
+- **Stock Adjustment Approval**: stok düzeltmeleri uygulanmadan önce onay sürecinden geçebilir.
 
 ## Modüller
 
 - Kimlik doğrulama ve rol yönetimi
-- Dashboard ve KPI insight alanı
+- Dashboard, KPI insight ve canlı güncellemeler
 - Ürün, kategori, marka ve tedarikçi yönetimi
 - Depo, stok ve stok hareketleri
-- Sipariş ve satın alma siparişleri
-- İade ve workflow onayları
+- Sipariş, satın alma siparişi ve iadeler
 - Raporlar ve export ekranları
-- Audit, bildirim, ayarlar, forecast ve import merkezleri
+- Forecast ve yeniden sipariş önerileri
+- Audit, bildirim, ayarlar, import merkezleri ve background job’lar
+
+## Demo Hesaplar
+
+Local geliştirme ortamında demo kullanıcılar seed edilir.
+
+| Kullanıcı | Rol |
+| --- | --- |
+| `admin` | Admin |
+| `manager` | Manager |
+| `warehouse` | Warehouse |
+| `sales` | Sales |
+| `accounting` | Accounting |
+
+Şifreler development ortamında giriş ekranında gösterilir; bu yüzden burada açık şekilde tutulmaz.
 
 ## Kurulum
 
 ### Docker ile
 
-1. `.env.example` dosyasını `.env` olarak kopyalayın.
+1. `.env.example` dosyasını `.env` olarak kopyalayın ve yerel değerleri girin.
 2. Repository kökünde stack’i başlatın:
 
 ```powershell
@@ -103,7 +125,7 @@ docker compose up -d
 ### Local Kurulum
 
 1. SQL Server Express veya uyumlu bir SQL Server instance’ının çalıştığından emin olun.
-2. Yerel connection string’i environment variable veya user-secrets ile ayarlayın.
+2. Connection string’i environment variable veya user-secrets ile ayarlayın.
 3. Web projesini repository kökünden çalıştırın:
 
 ```powershell
@@ -114,26 +136,16 @@ dotnet run --project StockPilot.Web/StockPilot.Web.csproj
 
 Yaygın kullanılan değişkenler:
 
-- `ConnectionStrings__DefaultConnection`
-- `ASPNETCORE_ENVIRONMENT`
-- `Serilog__MinimumLevel__Default`
-- `Serilog__WriteTo__0__Args__path`
-- `Redis__ConnectionString`
-- `Hangfire__DashboardPath`
+| Değişken | Amaç |
+| --- | --- |
+| `ConnectionStrings__DefaultConnection` | SQL Server bağlantısı |
+| `ASPNETCORE_ENVIRONMENT` | Ortam seçimi |
+| `Serilog__MinimumLevel__Default` | Log seviyesi |
+| `Serilog__WriteTo__0__Args__path` | Rolling file log yolu |
+| `Redis__ConnectionString` | Redis bağlantısı |
+| `Hangfire__DashboardPath` | Hangfire dashboard yolu |
 
 Gerçek secret değerleri repoya eklemeyin.
-
-## Demo Hesaplar
-
-Development ortamında demo kullanıcılar seed edilir:
-
-- Admin
-- Manager
-- Warehouse
-- Sales
-- Accounting
-
-Giriş ekranı demo kullanıcı bilgilerini gösterir.
 
 ## API Kullanımı
 
@@ -143,14 +155,10 @@ Tipik akış:
 
 1. `/api/v1/auth/login` ile JWT alın
 2. `Authorization: Bearer <token>` başlığı ile istek gönderin
-3. `/api/v1/auth/refresh` ile token yenileyin
-4. `/api/v1/auth/revoke` ile oturumu sonlandırın
+3. `/api/v1/auth/refresh` ile access token yenileyin
+4. `/api/v1/auth/revoke` ile token iptal edin
 
-### Swagger
-
-- Swagger development ortamında kullanılabilir.
-- JWT authorize butonu ile korumalı endpoint’ler test edilebilir.
-- API hataları `ProblemDetails` formatında döner.
+Swagger development ortamında açıktır ve JWT authorize desteği vardır.
 
 ## Test Çalıştırma
 
@@ -216,11 +224,11 @@ Kısa demo akışı için [`docs/demo-script.md`](docs/demo-script.md) dosyasın
 
 - Parola, token ve connection string repoya eklenmez.
 - Production secret’lar environment variable veya secret store üzerinden sağlanır.
-- HTTPS, yetkilendirme ve global hata yönetimi uygulamanın parçasıdır.
+- HTTPS, yetkilendirme, health check ve global hata yönetimi uygulamanın parçasıdır.
 
 ## Roadmap
 
-- Forecast ve reorder içgörülerini genişletmek
+- Forecast ve reorder önerilerini genişletmek
 - UI polish ve erişilebilirlik iyileştirmelerini sürdürmek
 - API kapsamını daha fazla ERP işlemiyle genişletmek
 - Daha fazla operasyonel export ve zamanlanmış görev eklemek

@@ -1,19 +1,27 @@
 # StockPilot
 
-StockPilot is a layered ASP.NET Core MVC ERP-style platform for warehouse, order, return, purchasing, reporting, workflow, and stock operations.
+StockPilot is a layered ASP.NET Core ERP application for inventory, sales, purchasing, returns, reporting, workflow approvals, forecasting, and operational visibility.
 
-It is designed to stay practical for day-to-day operational work while keeping the codebase easy to maintain, extend, and demo.
+It is built to feel like a practical business system rather than a demo scaffold: real modules, real data flows, real-time updates, background jobs, API access, and a clean architecture that is easy to explain in a portfolio or interview.
 
 Turkish documentation: [README.tr.md](README.tr.md)
 
-## Highlights
+## At a Glance
 
-- Role-based authentication and authorization
-- Real-time dashboard, insights, notifications, and activity feed
-- Product, category, brand, supplier, warehouse, stock, and stock movement management
-- Sales orders, purchase orders, and returns
-- Reports, audit, workflow, forecasting, and health checks
-- Docker, Redis, Hangfire, Swagger, and API support
+- Modular ERP UI with authentication and role-based access
+- Real-time dashboard with charts, insights, notifications, and activity feed
+- Products, categories, brands, suppliers, warehouses, stock, and stock movements
+- Orders, purchase orders, and returns
+- Reports, audits, settings, forecasting, and import centers
+- Swagger API, JWT support, Redis cache, Hangfire jobs, and Docker Compose
+
+## Why This Project Stands Out
+
+- The solution uses a layered architecture with clear responsibility boundaries.
+- Business flows are routed through application and infrastructure services instead of being buried in controllers.
+- The UI is consistent across dashboards, lists, forms, detail pages, and empty states.
+- Operational topics are covered: health checks, structured logging, cache invalidation, recurring jobs, and API support.
+- The application is suitable for portfolio screenshots, live demos, and architecture walkthroughs.
 
 ## Technology Stack
 
@@ -24,8 +32,8 @@ Turkish documentation: [README.tr.md](README.tr.md)
 - Redis
 - Hangfire
 - SignalR
-- Bootstrap 5
 - Chart.js
+- Bootstrap 5
 - Razor Views
 - Serilog
 - Docker
@@ -35,11 +43,11 @@ Turkish documentation: [README.tr.md](README.tr.md)
 
 StockPilot follows a layered architecture:
 
-- `StockPilot.Web`: MVC UI, API controllers, views, hubs, layouts, and startup
-- `StockPilot.Application`: services, DTOs, validation, and use cases
+- `StockPilot.Web`: MVC UI, API controllers, hubs, views, layouts, and application startup
+- `StockPilot.Application`: DTOs, services, validation, and use cases
 - `StockPilot.Domain`: entities, enums, identity types, and core business concepts
 - `StockPilot.Infrastructure`: EF Core, persistence, caching, integrations, background jobs, and data access
-- `StockPilot.Shared`: shared constants, models, helpers, and results
+- `StockPilot.Shared`: shared constants, helpers, models, and result types
 
 ```mermaid
 flowchart LR
@@ -70,27 +78,41 @@ flowchart LR
 
 ## Main Business Flows
 
-- **Purchase -> Stock In**: approved purchase flows can increase stock through `StockMovementService`
-- **Order -> Stock Out**: shipped orders decrease stock through the stock movement layer
-- **Return -> Stock In / Scrap**: approved return flows can go back into stock or be scrapped
-- **Stock Adjustment Approval**: stock adjustments can go through approval before being applied
+- **Purchase -> Stock In**: approved purchase flows increase stock through the movement layer.
+- **Order -> Stock Out**: shipped orders reduce stock through stock movements.
+- **Return -> Stock In / Scrap**: approved returns can go back into stock or be scrapped.
+- **Stock Adjustment Approval**: stock adjustments can be approved before being applied.
 
 ## Modules
 
 - Authentication and role management
-- Dashboard and KPI insights
-- Products, categories, brands, and suppliers
-- Warehouses, stocks, and stock movements
-- Orders and purchase orders
-- Returns and workflow approvals
+- Dashboard, KPI insights, and live activity updates
+- Product, category, brand, and supplier management
+- Warehouse, stock, and stock movement management
+- Orders, purchase orders, and returns
 - Reports and exports
-- Audit, notifications, settings, forecasting, and import centers
+- Forecasting and inventory suggestions
+- Audit, notifications, settings, import centers, and background jobs
+
+## Demo Accounts
+
+Development/demo users are seeded for local testing.
+
+| User | Role |
+| --- | --- |
+| `admin` | Admin |
+| `manager` | Manager |
+| `warehouse` | Warehouse |
+| `sales` | Sales |
+| `accounting` | Accounting |
+
+Passwords are shown on the login screen in development, so they do not need to be hardcoded here.
 
 ## Getting Started
 
 ### Docker
 
-1. Copy `.env.example` to `.env` and set your local values.
+1. Copy `.env.example` to `.env` and fill in your local values.
 2. Start the stack from the repository root:
 
 ```powershell
@@ -105,7 +127,7 @@ docker compose up -d
 ### Local Development
 
 1. Make sure SQL Server Express or a compatible SQL Server instance is running.
-2. Update your local connection string in environment variables or user secrets.
+2. Set your connection string via environment variables or user secrets.
 3. Run the web project from the repository root:
 
 ```powershell
@@ -114,45 +136,31 @@ dotnet run --project StockPilot.Web/StockPilot.Web.csproj
 
 ## Environment Variables
 
-Common environment variables:
+Common variables:
 
-- `ConnectionStrings__DefaultConnection`
-- `ASPNETCORE_ENVIRONMENT`
-- `Serilog__MinimumLevel__Default`
-- `Serilog__WriteTo__0__Args__path`
-- `Redis__ConnectionString`
-- `Hangfire__DashboardPath`
+| Variable | Purpose |
+| --- | --- |
+| `ConnectionStrings__DefaultConnection` | SQL Server connection string |
+| `ASPNETCORE_ENVIRONMENT` | Environment selection |
+| `Serilog__MinimumLevel__Default` | Log verbosity |
+| `Serilog__WriteTo__0__Args__path` | Rolling file log path |
+| `Redis__ConnectionString` | Redis connection string |
+| `Hangfire__DashboardPath` | Hangfire dashboard route |
 
 Do not commit real secrets. Keep `.env` local only.
 
-## Demo Accounts
-
-Development/demo accounts are seeded for local testing:
-
-- Admin
-- Manager
-- Warehouse
-- Sales
-- Accounting
-
-The login screen shows the current demo usernames and passwords for development use.
-
 ## API Usage
 
-The API is versioned under `/api/v1` and uses DTO-based responses.
+The API is versioned under `/api/v1`.
 
 Typical flow:
 
-1. Obtain a JWT access token from `/api/v1/auth/login`
-2. Send the token in `Authorization: Bearer <token>`
-3. Refresh tokens through `/api/v1/auth/refresh`
-4. Revoke tokens through `/api/v1/auth/revoke`
+1. Sign in with `/api/v1/auth/login`
+2. Send requests with `Authorization: Bearer <token>`
+3. Refresh access tokens with `/api/v1/auth/refresh`
+4. Revoke tokens with `/api/v1/auth/revoke`
 
-### Swagger
-
-- Swagger is available in development.
-- Use the JWT authorise button to test secured endpoints.
-- API responses follow `ProblemDetails` for validation and error cases.
+Swagger is available in development and supports JWT authorization.
 
 ## Running Tests
 
@@ -203,7 +211,7 @@ _Hangfire screenshot placeholder_
 
 ## Demo Script
 
-See [`docs/demo-script.md`](docs/demo-script.md) for a short 60-90 second demo flow.
+See [`docs/demo-script.md`](docs/demo-script.md) for a 60-90 second demo flow.
 
 ## Project Structure
 
@@ -217,16 +225,16 @@ See [`docs/demo-script.md`](docs/demo-script.md) for a short 60-90 second demo f
 ## Security Notes
 
 - Passwords, tokens, and connection strings are not committed to the repository.
-- Production secrets are expected through environment variables or secret stores.
-- HTTPS, authorization, and global error handling are enabled in the application flow.
+- Production secrets should be supplied through environment variables or a secret store.
+- HTTPS, authorization, health checks, and global error handling are part of the app flow.
 
 ## Roadmap
 
-- Expand forecasting and reorder insights
+- Expand forecasting and reorder suggestions
 - Continue UI polish and accessibility improvements
 - Extend API coverage for more ERP operations
-- Add more operational exports and scheduled background jobs
+- Add more operational exports and scheduled jobs
 
 ## License
 
-This project is provided for internal use and development purposes. Add a formal license here when the distribution model is finalized.
+This project is provided for internal use and development purposes. Add a formal license when the distribution model is finalized.
